@@ -81,6 +81,10 @@ terraform plan
 terraform apply
 ```
 
+If you want a dedicated AWS remote backend first, bootstrap it from
+[`bootstrap/backend`](</Users/ghost/Founder/ghostcacheApp/ghostcache-elk/bootstrap/backend/README.md>).
+That creates a separate S3 state bucket and DynamoDB lock table for this repo.
+
 The default standalone endpoint is HTTP so the stack can be created without an
 external certificate or DNS dependency. Do not send production credentials or
 logs over that endpoint. For production ingestion, provide `certificate_arn`

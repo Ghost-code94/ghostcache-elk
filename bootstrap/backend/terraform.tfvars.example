@@ -1,0 +1,7 @@
+aws_region  = "us-east-1"
+name_prefix = "ghostcache"
+environment = "production"
+
+# Optional explicit names:
+# state_bucket_name = "ghostcache-production-terraform-state-123456789012"
+# lock_table_name   = "ghostcache-production-terraform-locks"
