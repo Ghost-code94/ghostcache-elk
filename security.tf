@@ -1,14 +1,14 @@
 resource "aws_security_group" "alb" {
   name        = "${local.stack_name}-alb"
-  description = "Public HTTPS access to Kibana and the authenticated log ingestion endpoint"
+  description = "Public access to Kibana and the authenticated log ingestion endpoint"
   vpc_id      = aws_vpc.this.id
 
   dynamic "ingress" {
     for_each = toset(distinct(concat(var.kibana_allowed_cidrs, var.ingest_allowed_cidrs)))
     content {
-      description = "HTTPS clients"
-      from_port   = 443
-      to_port     = 443
+      description = local.tls_enabled ? "HTTPS clients" : "HTTP clients"
+      from_port   = local.tls_enabled ? 443 : 80
+      to_port     = local.tls_enabled ? 443 : 80
       protocol    = "tcp"
       cidr_blocks = [ingress.value]
     }
@@ -61,4 +61,3 @@ resource "aws_security_group" "host" {
     Name = "${local.stack_name}-host"
   }
 }
-

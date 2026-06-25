@@ -16,6 +16,9 @@ resource "aws_route53_record" "this" {
       condition     = var.route53_zone_id != ""
       error_message = "route53_zone_id is required when create_route53_record is true."
     }
+    precondition {
+      condition     = var.hostname != ""
+      error_message = "hostname is required when create_route53_record is true."
+    }
   }
 }
-

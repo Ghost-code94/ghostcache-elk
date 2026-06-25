@@ -1,4 +1,4 @@
-.PHONY: init fmt validate plan
+.PHONY: init fmt validate plan apply destroy
 
 init:
 	terraform init
@@ -12,3 +12,8 @@ validate:
 plan:
 	terraform plan
 
+apply:
+	terraform apply
+
+destroy:
+	terraform destroy

@@ -11,7 +11,6 @@ services:
       bootstrap.memory_lock: "true"
       ELASTIC_PASSWORD: "$${ELASTIC_PASSWORD}"
       ES_JAVA_OPTS: "-Xms${elastic_java_heap} -Xmx${elastic_java_heap}"
-      path.repo: "/mnt/snapshots"
     ulimits:
       memlock:
         soft: -1
@@ -21,7 +20,6 @@ services:
         hard: 65536
     volumes:
       - /opt/ghostcache-elk/data/elasticsearch:/usr/share/elasticsearch/data
-      - /opt/ghostcache-elk/snapshots:/mnt/snapshots
     networks: [elk]
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS -u elastic:$${ELASTIC_PASSWORD} http://localhost:9200/_cluster/health >/dev/null"]
@@ -31,7 +29,7 @@ services:
 
   setup:
     image: docker.elastic.co/elasticsearch/elasticsearch:${elastic_stack_version}
-    restart: "no"
+    restart: on-failure
     depends_on:
       elasticsearch:
         condition: service_healthy
@@ -48,6 +46,29 @@ services:
           -d "{\"password\":\"$${KIBANA_SYSTEM_PASSWORD}\"}"
     networks: [elk]
 
+  snapshot-setup:
+    image: docker.elastic.co/elasticsearch/elasticsearch:${elastic_stack_version}
+    restart: on-failure
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+    environment:
+      ELASTIC_PASSWORD: "$${ELASTIC_PASSWORD}"
+      SNAPSHOT_BUCKET_NAME: "${snapshot_bucket_name}"
+    command:
+      - /bin/bash
+      - -c
+      - |
+        curl -fsS -u "elastic:$${ELASTIC_PASSWORD}" \
+          -H "Content-Type: application/json" \
+          -X PUT http://elasticsearch:9200/_snapshot/ghostcache-s3 \
+          -d "{\"type\":\"s3\",\"settings\":{\"bucket\":\"$$SNAPSHOT_BUCKET_NAME\"}}"
+        curl -fsS -u "elastic:$${ELASTIC_PASSWORD}" \
+          -H "Content-Type: application/json" \
+          -X PUT http://elasticsearch:9200/_slm/policy/daily-snapshots \
+          -d '{"schedule":"0 30 2 * * ?","name":"<ghostcache-{now/d}>","repository":"ghostcache-s3","config":{"include_global_state":true},"retention":{"expire_after":"30d","min_count":5,"max_count":30}}'
+    networks: [elk]
+
   kibana:
     image: docker.elastic.co/kibana/kibana:${elastic_stack_version}
     restart: unless-stopped
@@ -58,7 +79,6 @@ services:
       ELASTICSEARCH_HOSTS: "http://elasticsearch:9200"
       ELASTICSEARCH_USERNAME: "kibana_system"
       ELASTICSEARCH_PASSWORD: "$${KIBANA_SYSTEM_PASSWORD}"
-      SERVER_PUBLICBASEURL: "$${KIBANA_PUBLIC_URL}"
       XPACK_SECURITY_ENCRYPTIONKEY: "$${KIBANA_SECURITY_KEY}"
       XPACK_ENCRYPTEDSAVEDOBJECTS_ENCRYPTIONKEY: "$${KIBANA_SAVED_OBJECTS_KEY}"
       XPACK_REPORTING_ENCRYPTIONKEY: "$${KIBANA_REPORTING_KEY}"

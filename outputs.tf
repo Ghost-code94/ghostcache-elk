@@ -1,11 +1,11 @@
 output "kibana_url" {
-  description = "Kibana URL after DNS points the hostname at the ALB."
-  value       = "https://${var.hostname}"
+  description = "Kibana URL. Uses the ALB DNS name when hostname is empty."
+  value       = "${local.public_scheme}://${var.hostname != "" ? var.hostname : aws_lb.this.dns_name}"
 }
 
 output "ingest_url" {
   description = "Authenticated HTTP JSON ingestion endpoint."
-  value       = "https://${var.hostname}/ingest"
+  value       = "${local.public_scheme}://${var.hostname != "" ? var.hostname : aws_lb.this.dns_name}/ingest"
 }
 
 output "load_balancer_dns_name" {
@@ -27,4 +27,3 @@ output "snapshot_bucket_name" {
   description = "S3 bucket reserved for Elasticsearch snapshots."
   value       = aws_s3_bucket.snapshots.bucket
 }
-

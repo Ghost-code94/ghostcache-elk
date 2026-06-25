@@ -8,7 +8,7 @@ AWS.
 ```text
 Internet log shippers and operators
                  |
-              HTTPS 443
+          HTTP 80 or HTTPS 443
                  |
         AWS Application Load Balancer
                  |
@@ -29,14 +29,17 @@ The deployment includes:
 - one NAT gateway for private-host image pulls and AWS API access;
 - one private Amazon Linux 2023 EC2 instance;
 - Docker Compose running Elasticsearch, Kibana, Logstash, and Nginx;
-- an internet-facing HTTPS ALB using an existing ACM certificate;
+- an internet-facing ALB that works over HTTP without external DNS or
+  certificates;
+- optional HTTPS using an existing ACM certificate;
 - an AWS WAF policy enforcing separate source networks for Kibana and `/ingest`;
 - Basic authentication on `POST /ingest`;
 - Elasticsearch and Kibana built-in authentication;
 - generated credentials stored in AWS Secrets Manager;
 - encrypted gp3 storage;
 - SSM Session Manager administration without SSH;
-- an encrypted S3 bucket reserved for Elasticsearch snapshots.
+- an encrypted S3 snapshot repository and daily Snapshot Lifecycle Management
+  policy.
 
 ## Deployment profile
 
@@ -61,9 +64,11 @@ Before treating this as a critical production logging platform, move to:
 
 - Terraform 1.8.5 or later;
 - AWS credentials with permissions for VPC, EC2, ALB, IAM, S3, Secrets
-  Manager, and Route53 if enabled;
-- an ACM certificate in the deployment region for the selected hostname;
-- a DNS record managed in Cloudflare or Route53.
+  Manager, WAF, and Route53 if enabled.
+
+No REDIS Terraform state, pre-existing VPC, DNS zone, certificate, SSH key, or
+manually created secret is required. With only AWS credentials and the required
+CIDR variables, the stack applies using the generated ALB HTTP endpoint.
 
 ## Deploy
 
@@ -75,6 +80,11 @@ terraform init
 terraform plan
 terraform apply
 ```
+
+The default standalone endpoint is HTTP so the stack can be created without an
+external certificate or DNS dependency. Do not send production credentials or
+logs over that endpoint. For production ingestion, provide `certificate_arn`
+and `hostname`; Terraform will switch the ALB listener and outputs to HTTPS.
 
 When Cloudflare manages DNS, create a proxied or DNS-only CNAME from the
 configured hostname to the `load_balancer_dns_name` output. If Cloudflare
@@ -167,10 +177,10 @@ sudo docker compose ps
 sudo docker compose logs --tail=200
 ```
 
-The S3 bucket is provisioned, but Elasticsearch repository registration and
-Snapshot Lifecycle Management are deliberately left as an explicit follow-up.
-The Elasticsearch S3 repository plugin and a tested restore workflow should be
-added before relying on the stack for long-term retention.
+The bootstrap registers the S3 repository and a daily Snapshot Lifecycle
+Management policy. Snapshot setup retries independently and does not prevent
+Kibana from starting. A tested restore procedure is still required before
+relying on the stack for long-term retention.
 
 ## Security notes
 
@@ -181,3 +191,14 @@ added before relying on the stack for long-term retention.
 - Do not put ELK into the application request path.
 - Terraform state contains generated secret values; use an encrypted remote
   backend with tightly scoped access.
+
+## Apply and destroy behavior
+
+- ALB deletion protection defaults to `false`, allowing normal destroy.
+- The snapshot bucket uses `force_destroy`, so retained objects do not block
+  teardown.
+- The generated Secrets Manager secret is deleted immediately on destroy, so
+  its deterministic name does not block a subsequent apply.
+- No DNS record or certificate is created unless explicitly requested.
+- All remaining runtime downloads are automatic: Amazon Linux packages, the
+  checksum-verified Docker Compose plugin, and pinned container images.

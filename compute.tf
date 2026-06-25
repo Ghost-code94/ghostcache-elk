@@ -30,7 +30,6 @@ resource "aws_instance" "elk" {
   user_data = templatefile("${path.module}/templates/user-data.sh.tftpl", {
     aws_region              = var.aws_region
     credentials_secret_arn  = aws_secretsmanager_secret.credentials.arn
-    hostname                = var.hostname
     compose_content_base64  = base64encode(local.compose_content)
     logstash_content_base64 = base64encode(local.logstash_pipeline_content)
     nginx_content_base64    = base64encode(local.nginx_content)
@@ -62,6 +61,8 @@ resource "aws_instance" "elk" {
 
   depends_on = [
     aws_nat_gateway.this,
-    aws_secretsmanager_secret_version.credentials
+    aws_secretsmanager_secret_version.credentials,
+    aws_iam_role_policy.host,
+    aws_iam_role_policy_attachment.ssm
   ]
 }

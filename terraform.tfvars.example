@@ -1,9 +1,5 @@
 aws_region  = "us-east-1"
 environment = "production"
-hostname    = "elk.ghostcache.app"
-
-# Create or import an ACM certificate in the same AWS region as the ALB.
-certificate_arn = "arn:aws:acm:us-east-1:123456789012:certificate/REPLACE_ME"
 
 # Start narrow. Fly egress addresses and Cloudflare Logpush destinations may
 # require a controlled relay or wider CIDRs depending on the final shipper.
@@ -15,6 +11,8 @@ root_volume_size_gib = 200
 elastic_java_heap   = "2g"
 logstash_java_heap  = "1g"
 
-# DNS is currently expected to be managed in Cloudflare.
+# Optional production TLS and DNS:
+# hostname        = "elk.ghostcache.app"
+# certificate_arn = "arn:aws:acm:us-east-1:123456789012:certificate/REPLACE_ME"
+# DNS can remain managed in Cloudflare.
 create_route53_record = false
-

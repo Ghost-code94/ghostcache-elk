@@ -1,5 +1,6 @@
 resource "aws_s3_bucket" "snapshots" {
-  bucket = local.snapshot_bucket_name
+  bucket        = local.snapshot_bucket_name
+  force_destroy = true
 
   tags = {
     Name = local.snapshot_bucket_name

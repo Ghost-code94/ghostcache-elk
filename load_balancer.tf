@@ -42,7 +42,22 @@ resource "aws_lb_target_group_attachment" "proxy" {
   port             = 8080
 }
 
+resource "aws_lb_listener" "http" {
+  count = local.tls_enabled ? 0 : 1
+
+  load_balancer_arn = aws_lb.this.arn
+  port              = 80
+  protocol          = "HTTP"
+
+  default_action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.proxy.arn
+  }
+}
+
 resource "aws_lb_listener" "https" {
+  count = local.tls_enabled ? 1 : 0
+
   load_balancer_arn = aws_lb.this.arn
   port              = 443
   protocol          = "HTTPS"
@@ -52,5 +67,12 @@ resource "aws_lb_listener" "https" {
   default_action {
     type             = "forward"
     target_group_arn = aws_lb_target_group.proxy.arn
+  }
+
+  lifecycle {
+    precondition {
+      condition     = var.hostname != ""
+      error_message = "hostname is required when certificate_arn enables HTTPS."
+    }
   }
 }

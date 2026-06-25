@@ -8,12 +8,22 @@ variable "name_prefix" {
   description = "Prefix used for resource names."
   type        = string
   default     = "ghostcache"
+
+  validation {
+    condition     = can(regex("^[a-z0-9-]+$", var.name_prefix))
+    error_message = "name_prefix must contain only lowercase letters, numbers, and hyphens."
+  }
 }
 
 variable "environment" {
   description = "Deployment environment."
   type        = string
   default     = "production"
+
+  validation {
+    condition     = can(regex("^[a-z0-9-]+$", var.environment))
+    error_message = "environment must contain only lowercase letters, numbers, and hyphens."
+  }
 }
 
 variable "vpc_cidr" {
@@ -45,9 +55,14 @@ variable "private_subnet_cidrs" {
 }
 
 variable "instance_type" {
-  description = "EC2 instance type for the single-node ELK host."
+  description = "x86_64 EC2 instance type for the single-node ELK host."
   type        = string
   default     = "m7i.large"
+
+  validation {
+    condition     = !can(regex("^[a-z]+[0-9]+g\\.", var.instance_type))
+    error_message = "The bootstrap and pinned AMI are x86_64; choose a non-Graviton instance type."
+  }
 }
 
 variable "root_volume_size_gib" {
@@ -92,13 +107,15 @@ variable "logstash_java_heap" {
 }
 
 variable "certificate_arn" {
-  description = "ACM certificate ARN used by the public HTTPS ALB listener."
+  description = "Optional ACM certificate ARN. When empty, the standalone stack uses HTTP."
   type        = string
+  default     = ""
 }
 
 variable "hostname" {
-  description = "Public hostname intended for Kibana and ingestion, for example elk.ghostcache.app."
+  description = "Optional public hostname, for example elk.ghostcache.app. The ALB DNS name is used when empty."
   type        = string
+  default     = ""
 }
 
 variable "create_route53_record" {
@@ -116,11 +133,21 @@ variable "route53_zone_id" {
 variable "kibana_allowed_cidrs" {
   description = "IPv4 CIDRs allowed to reach Kibana through the ALB."
   type        = list(string)
+
+  validation {
+    condition     = length(var.kibana_allowed_cidrs) > 0 && alltrue([for cidr in var.kibana_allowed_cidrs : can(cidrnetmask(cidr))])
+    error_message = "Provide at least one valid IPv4 CIDR for Kibana access."
+  }
 }
 
 variable "ingest_allowed_cidrs" {
   description = "IPv4 CIDRs allowed to POST logs to /ingest. Authentication is also required."
   type        = list(string)
+
+  validation {
+    condition     = length(var.ingest_allowed_cidrs) > 0 && alltrue([for cidr in var.ingest_allowed_cidrs : can(cidrnetmask(cidr))])
+    error_message = "Provide at least one valid IPv4 CIDR for ingestion."
+  }
 }
 
 variable "ssh_allowed_cidrs" {
@@ -136,7 +163,7 @@ variable "ssh_key_name" {
 }
 
 variable "snapshot_bucket_name" {
-  description = "Optional globally unique S3 bucket name for future Elasticsearch snapshots. Defaults to an account-derived name."
+  description = "Optional globally unique S3 bucket name for Elasticsearch snapshots. Defaults to an account-derived name."
   type        = string
   default     = ""
 }
@@ -150,7 +177,7 @@ variable "snapshot_retention_days" {
 variable "enable_alb_deletion_protection" {
   description = "Protect the public ALB from accidental Terraform deletion."
   type        = bool
-  default     = true
+  default     = false
 }
 
 variable "enable_waf" {

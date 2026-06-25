@@ -33,7 +33,7 @@ resource "random_password" "kibana_reporting_key" {
 
 resource "aws_secretsmanager_secret" "credentials" {
   name                    = "${local.stack_name}/credentials"
-  recovery_window_in_days = 7
+  recovery_window_in_days = 0
 
   tags = {
     Name = "${local.stack_name}-credentials"
