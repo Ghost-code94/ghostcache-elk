@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+dnf update -y
+dnf install -y docker jq openssl curl
+command -v aws >/dev/null
+systemctl enable --now docker
+
+if ! docker compose version >/dev/null 2>&1; then
+  mkdir -p /usr/local/lib/docker/cli-plugins
+  curl -fsSL \
+    https://github.com/docker/compose/releases/download/v2.27.1/docker-compose-linux-x86_64 \
+    -o /usr/local/lib/docker/cli-plugins/docker-compose
+  chmod 0755 /usr/local/lib/docker/cli-plugins/docker-compose
+fi
+
+mkdir -p \
+  /opt/ghostcache-elk/config \
+  /opt/ghostcache-elk/data/elasticsearch \
+  /opt/ghostcache-elk/snapshots
+
+chown -R 1000:1000 /opt/ghostcache-elk/data/elasticsearch /opt/ghostcache-elk/snapshots
+chmod 0750 /opt/ghostcache-elk
+
+cat >/etc/sysctl.d/99-elasticsearch.conf <<'SYSCTL'
+vm.max_map_count=262144
+fs.file-max=65536
+SYSCTL
+sysctl --system
+
+echo '${compose_content_base64}' | base64 -d >/opt/ghostcache-elk/docker-compose.yml
+echo '${logstash_content_base64}' | base64 -d >/opt/ghostcache-elk/config/logstash.conf
+echo '${nginx_content_base64}' | base64 -d >/opt/ghostcache-elk/config/nginx.conf
+
+SECRET_JSON="$(aws secretsmanager get-secret-value \
+  --region '${aws_region}' \
+  --secret-id '${credentials_secret_arn}' \
+  --query SecretString \
+  --output text)"
+
+ELASTIC_PASSWORD="$(jq -r '.elastic_password' <<<"$SECRET_JSON")"
+KIBANA_SYSTEM_PASSWORD="$(jq -r '.kibana_system_password' <<<"$SECRET_JSON")"
+INGEST_USERNAME="$(jq -r '.ingest_username' <<<"$SECRET_JSON")"
+INGEST_PASSWORD="$(jq -r '.ingest_password' <<<"$SECRET_JSON")"
+KIBANA_SECURITY_KEY="$(jq -r '.kibana_security_key' <<<"$SECRET_JSON")"
+KIBANA_SAVED_OBJECTS_KEY="$(jq -r '.kibana_saved_objects_key' <<<"$SECRET_JSON")"
+KIBANA_REPORTING_KEY="$(jq -r '.kibana_reporting_key' <<<"$SECRET_JSON")"
+
+cat >/opt/ghostcache-elk/.env <<ENV
+ELASTIC_PASSWORD=$ELASTIC_PASSWORD
+KIBANA_SYSTEM_PASSWORD=$KIBANA_SYSTEM_PASSWORD
+KIBANA_PUBLIC_URL=https://${hostname}
+KIBANA_SECURITY_KEY=$KIBANA_SECURITY_KEY
+KIBANA_SAVED_OBJECTS_KEY=$KIBANA_SAVED_OBJECTS_KEY
+KIBANA_REPORTING_KEY=$KIBANA_REPORTING_KEY
+ENV
+chmod 0600 /opt/ghostcache-elk/.env
+
+printf '%s:%s\n' \
+  "$INGEST_USERNAME" \
+  "$(openssl passwd -apr1 "$INGEST_PASSWORD")" \
+  >/opt/ghostcache-elk/config/ingest.htpasswd
+chmod 0640 /opt/ghostcache-elk/config/ingest.htpasswd
+
+cat >/etc/systemd/system/ghostcache-elk.service <<'UNIT'
+[Unit]
+Description=Ghostcache ELK Stack
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/opt/ghostcache-elk
+ExecStart=/usr/bin/docker compose up -d
+ExecStop=/usr/bin/docker compose down
+TimeoutStartSec=0
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+
+systemctl daemon-reload
+systemctl enable --now ghostcache-elk.service

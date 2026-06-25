@@ -1,0 +1,67 @@
+data "aws_ami" "amazon_linux_2023" {
+  most_recent = true
+  owners      = ["amazon"]
+
+  filter {
+    name   = "name"
+    values = ["al2023-ami-2023.*-x86_64"]
+  }
+
+  filter {
+    name   = "architecture"
+    values = ["x86_64"]
+  }
+
+  filter {
+    name   = "virtualization-type"
+    values = ["hvm"]
+  }
+}
+
+resource "aws_instance" "elk" {
+  ami                    = data.aws_ami.amazon_linux_2023.id
+  instance_type          = var.instance_type
+  subnet_id              = aws_subnet.private[0].id
+  vpc_security_group_ids = [aws_security_group.host.id]
+  iam_instance_profile   = aws_iam_instance_profile.host.name
+  key_name               = var.ssh_key_name
+
+  user_data_replace_on_change = true
+  user_data = templatefile("${path.module}/templates/user-data.sh.tftpl", {
+    aws_region              = var.aws_region
+    credentials_secret_arn  = aws_secretsmanager_secret.credentials.arn
+    hostname                = var.hostname
+    compose_content_base64  = base64encode(local.compose_content)
+    logstash_content_base64 = base64encode(local.logstash_pipeline_content)
+    nginx_content_base64    = base64encode(local.nginx_content)
+  })
+
+  root_block_device {
+    encrypted   = true
+    volume_type = "gp3"
+    volume_size = var.root_volume_size_gib
+    iops        = var.root_volume_iops
+    throughput  = var.root_volume_throughput
+
+    tags = {
+      Name = "${local.stack_name}-data"
+    }
+  }
+
+  metadata_options {
+    http_endpoint               = "enabled"
+    http_tokens                 = "required"
+    http_put_response_hop_limit = 2
+  }
+
+  monitoring = true
+
+  tags = {
+    Name = local.stack_name
+  }
+
+  depends_on = [
+    aws_nat_gateway.this,
+    aws_secretsmanager_secret_version.credentials
+  ]
+}

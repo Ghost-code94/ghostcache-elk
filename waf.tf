@@ -1,0 +1,107 @@
+resource "aws_wafv2_ip_set" "kibana" {
+  count = var.enable_waf ? 1 : 0
+
+  name               = "${local.stack_name}-kibana"
+  description        = "Networks allowed to access the Kibana user interface"
+  scope              = "REGIONAL"
+  ip_address_version = "IPV4"
+  addresses          = var.kibana_allowed_cidrs
+}
+
+resource "aws_wafv2_ip_set" "ingest" {
+  count = var.enable_waf ? 1 : 0
+
+  name               = "${local.stack_name}-ingest"
+  description        = "Networks allowed to submit logs to the ingestion endpoint"
+  scope              = "REGIONAL"
+  ip_address_version = "IPV4"
+  addresses          = var.ingest_allowed_cidrs
+}
+
+resource "aws_wafv2_web_acl" "this" {
+  count = var.enable_waf ? 1 : 0
+
+  name        = local.stack_name
+  description = "Restricts ELK UI and ingestion access by path and source network"
+  scope       = "REGIONAL"
+
+  default_action {
+    block {}
+  }
+
+  rule {
+    name     = "AllowIngestion"
+    priority = 10
+
+    action {
+      allow {}
+    }
+
+    statement {
+      and_statement {
+        statement {
+          byte_match_statement {
+            positional_constraint = "STARTS_WITH"
+            search_string         = "/ingest"
+
+            field_to_match {
+              uri_path {}
+            }
+
+            text_transformation {
+              priority = 0
+              type     = "NONE"
+            }
+          }
+        }
+
+        statement {
+          ip_set_reference_statement {
+            arn = aws_wafv2_ip_set.ingest[0].arn
+          }
+        }
+      }
+    }
+
+    visibility_config {
+      cloudwatch_metrics_enabled = true
+      metric_name                = "${local.stack_name}-ingest"
+      sampled_requests_enabled   = true
+    }
+  }
+
+  rule {
+    name     = "AllowKibana"
+    priority = 20
+
+    action {
+      allow {}
+    }
+
+    statement {
+      ip_set_reference_statement {
+        arn = aws_wafv2_ip_set.kibana[0].arn
+      }
+    }
+
+    visibility_config {
+      cloudwatch_metrics_enabled = true
+      metric_name                = "${local.stack_name}-kibana"
+      sampled_requests_enabled   = true
+    }
+  }
+
+  visibility_config {
+    cloudwatch_metrics_enabled = true
+    metric_name                = local.stack_name
+    sampled_requests_enabled   = true
+  }
+}
+
+resource "aws_wafv2_web_acl_association" "this" {
+  count = var.enable_waf ? 1 : 0
+
+  resource_arn = aws_lb.this.arn
+  web_acl_arn  = aws_wafv2_web_acl.this[0].arn
+}
+

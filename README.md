@@ -1,0 +1,183 @@
+# Ghostcache self-hosted ELK on AWS
+
+Terraform for a self-hosted Elasticsearch, Logstash, and Kibana deployment on
+AWS.
+
+## Architecture
+
+```text
+Internet log shippers and operators
+                 |
+              HTTPS 443
+                 |
+        AWS Application Load Balancer
+                 |
+        private EC2 instance :8080
+                 |
+       Nginx reverse proxy container
+          |                    |
+       Kibana              /ingest
+          |                    |
+          +---- Elasticsearch--+
+                       |
+              encrypted gp3 EBS
+```
+
+The deployment includes:
+
+- a dedicated VPC with two public and two private subnets;
+- one NAT gateway for private-host image pulls and AWS API access;
+- one private Amazon Linux 2023 EC2 instance;
+- Docker Compose running Elasticsearch, Kibana, Logstash, and Nginx;
+- an internet-facing HTTPS ALB using an existing ACM certificate;
+- an AWS WAF policy enforcing separate source networks for Kibana and `/ingest`;
+- Basic authentication on `POST /ingest`;
+- Elasticsearch and Kibana built-in authentication;
+- generated credentials stored in AWS Secrets Manager;
+- encrypted gp3 storage;
+- SSM Session Manager administration without SSH;
+- an encrypted S3 bucket reserved for Elasticsearch snapshots.
+
+## Deployment profile
+
+This is intentionally a single-node initial deployment. It is appropriate for
+early production monitoring where cost and operational simplicity matter more
+than zero-downtime observability.
+
+It is not highly available. The application remains available if ELK is down,
+because monitoring is not placed in the request path. Log shippers must buffer
+and retry.
+
+Before treating this as a critical production logging platform, move to:
+
+- three dedicated Elasticsearch nodes across Availability Zones;
+- separate Kibana and Logstash instances or ECS services;
+- automated Snapshot Lifecycle Management to S3;
+- tested restore procedures;
+- redundant NAT gateways or VPC endpoints;
+- a deployment mechanism that replaces hosts without replacing data.
+
+## Prerequisites
+
+- Terraform 1.8.5 or later;
+- AWS credentials with permissions for VPC, EC2, ALB, IAM, S3, Secrets
+  Manager, and Route53 if enabled;
+- an ACM certificate in the deployment region for the selected hostname;
+- a DNS record managed in Cloudflare or Route53.
+
+## Deploy
+
+```bash
+cp terraform.tfvars.example terraform.tfvars
+# Edit terraform.tfvars.
+
+terraform init
+terraform plan
+terraform apply
+```
+
+When Cloudflare manages DNS, create a proxied or DNS-only CNAME from the
+configured hostname to the `load_balancer_dns_name` output. If Cloudflare
+proxying causes ingestion constraints, use DNS-only mode for the ingestion
+hostname.
+
+When Cloudflare proxying is enabled, AWS WAF sees Cloudflare egress addresses,
+not the original client address. In that configuration, allow the relevant
+Cloudflare address ranges in WAF and enforce operator identity with Cloudflare
+Access. For the simplest first deployment, use a DNS-only hostname and narrow
+operator CIDRs.
+
+## Credentials
+
+Terraform outputs the Secrets Manager ARN, not the passwords. Retrieve them
+with:
+
+```bash
+aws secretsmanager get-secret-value \
+  --secret-id "$(terraform output -raw credentials_secret_arn)" \
+  --query SecretString \
+  --output text | jq
+```
+
+Use:
+
+- `elastic_username` and `elastic_password` to sign in to Kibana;
+- `ingest_username` and `ingest_password` for `/ingest`.
+
+## Sending a test event
+
+```bash
+curl -u 'log_ingest:REPLACE_PASSWORD' \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "@timestamp": "2026-06-25T12:00:00Z",
+    "service.name": "ghostcache-api",
+    "service.environment": "production",
+    "log.level": "info",
+    "message": "ELK ingestion test"
+  }' \
+  "$(terraform output -raw ingest_url)"
+```
+
+## Fly integration
+
+Deploy one Fly organization log shipper using Vector. Configure its HTTP sink
+to:
+
+```text
+https://<hostname>/ingest
+```
+
+Use Basic authentication from the ingestion credentials. Configure disk
+buffering and retries. Preserve the API's existing JSON document rather than
+wrapping it in another `message` field.
+
+## AWS ECS integration
+
+The REDIS Terraform currently sends ECS stdout to CloudWatch Logs. Keep that as
+the durable first hop. Add either:
+
+1. a CloudWatch Logs subscription to a Lambda/Firehose delivery path that
+   posts to `/ingest`; or
+2. FireLens with Fluent Bit configured for the authenticated HTTPS endpoint.
+
+The first option preserves CloudWatch as a fallback and is the recommended
+initial path.
+
+## Cloudflare integration
+
+Cloudflare Logpush can target an authenticated HTTP receiver depending on the
+account plan. Prefer a separate ingestion credential and data stream for edge
+logs. Never include cookies, authorization headers, runtime-gate secrets, or
+request bodies.
+
+## Operations
+
+Connect with SSM:
+
+```bash
+aws ssm start-session --target "$(terraform output -raw instance_id)"
+```
+
+On the host:
+
+```bash
+cd /opt/ghostcache-elk
+sudo docker compose ps
+sudo docker compose logs --tail=200
+```
+
+The S3 bucket is provisioned, but Elasticsearch repository registration and
+Snapshot Lifecycle Management are deliberately left as an explicit follow-up.
+The Elasticsearch S3 repository plugin and a tested restore workflow should be
+added before relying on the stack for long-term retention.
+
+## Security notes
+
+- Keep `kibana_allowed_cidrs` restricted to operator networks.
+- Restrict `ingest_allowed_cidrs` when shipper egress addresses are stable.
+- Authentication remains mandatory even when CIDRs are restricted.
+- Do not expose Elasticsearch port 9200.
+- Do not put ELK into the application request path.
+- Terraform state contains generated secret values; use an encrypted remote
+  backend with tightly scoped access.

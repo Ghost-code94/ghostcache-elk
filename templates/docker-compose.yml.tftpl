@@ -1,0 +1,100 @@
+services:
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:${elastic_stack_version}
+    restart: unless-stopped
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "true"
+      xpack.security.http.ssl.enabled: "false"
+      xpack.security.transport.ssl.enabled: "false"
+      xpack.monitoring.collection.enabled: "true"
+      bootstrap.memory_lock: "true"
+      ELASTIC_PASSWORD: "$${ELASTIC_PASSWORD}"
+      ES_JAVA_OPTS: "-Xms${elastic_java_heap} -Xmx${elastic_java_heap}"
+      path.repo: "/mnt/snapshots"
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+      nofile:
+        soft: 65536
+        hard: 65536
+    volumes:
+      - /opt/ghostcache-elk/data/elasticsearch:/usr/share/elasticsearch/data
+      - /opt/ghostcache-elk/snapshots:/mnt/snapshots
+    networks: [elk]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS -u elastic:$${ELASTIC_PASSWORD} http://localhost:9200/_cluster/health >/dev/null"]
+      interval: 20s
+      timeout: 10s
+      retries: 30
+
+  setup:
+    image: docker.elastic.co/elasticsearch/elasticsearch:${elastic_stack_version}
+    restart: "no"
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    environment:
+      ELASTIC_PASSWORD: "$${ELASTIC_PASSWORD}"
+      KIBANA_SYSTEM_PASSWORD: "$${KIBANA_SYSTEM_PASSWORD}"
+    command:
+      - /bin/bash
+      - -c
+      - |
+        curl -fsS -u "elastic:$${ELASTIC_PASSWORD}" \
+          -H "Content-Type: application/json" \
+          -X POST http://elasticsearch:9200/_security/user/kibana_system/_password \
+          -d "{\"password\":\"$${KIBANA_SYSTEM_PASSWORD}\"}"
+    networks: [elk]
+
+  kibana:
+    image: docker.elastic.co/kibana/kibana:${elastic_stack_version}
+    restart: unless-stopped
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+    environment:
+      ELASTICSEARCH_HOSTS: "http://elasticsearch:9200"
+      ELASTICSEARCH_USERNAME: "kibana_system"
+      ELASTICSEARCH_PASSWORD: "$${KIBANA_SYSTEM_PASSWORD}"
+      SERVER_PUBLICBASEURL: "$${KIBANA_PUBLIC_URL}"
+      XPACK_SECURITY_ENCRYPTIONKEY: "$${KIBANA_SECURITY_KEY}"
+      XPACK_ENCRYPTEDSAVEDOBJECTS_ENCRYPTIONKEY: "$${KIBANA_SAVED_OBJECTS_KEY}"
+      XPACK_REPORTING_ENCRYPTIONKEY: "$${KIBANA_REPORTING_KEY}"
+      TELEMETRY_ENABLED: "false"
+    networks: [elk]
+
+  logstash:
+    image: docker.elastic.co/logstash/logstash:${elastic_stack_version}
+    restart: unless-stopped
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    environment:
+      ELASTIC_PASSWORD: "$${ELASTIC_PASSWORD}"
+      LS_JAVA_OPTS: "-Xms${logstash_java_heap} -Xmx${logstash_java_heap}"
+      XPACK_MONITORING_ENABLED: "true"
+      XPACK_MONITORING_ELASTICSEARCH_HOSTS: "http://elasticsearch:9200"
+      XPACK_MONITORING_ELASTICSEARCH_USERNAME: "elastic"
+      XPACK_MONITORING_ELASTICSEARCH_PASSWORD: "$${ELASTIC_PASSWORD}"
+    volumes:
+      - /opt/ghostcache-elk/config/logstash.conf:/usr/share/logstash/pipeline/logstash.conf:ro
+    networks: [elk]
+
+  proxy:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    depends_on:
+      - kibana
+      - logstash
+    ports:
+      - "8080:8080"
+    volumes:
+      - /opt/ghostcache-elk/config/nginx.conf:/etc/nginx/nginx.conf:ro
+      - /opt/ghostcache-elk/config/ingest.htpasswd:/etc/nginx/ingest.htpasswd:ro
+    networks: [elk]
+
+networks:
+  elk:
+    driver: bridge

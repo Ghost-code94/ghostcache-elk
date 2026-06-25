@@ -1,0 +1,166 @@
+variable "aws_region" {
+  description = "AWS region for the ELK deployment."
+  type        = string
+  default     = "us-east-1"
+}
+
+variable "name_prefix" {
+  description = "Prefix used for resource names."
+  type        = string
+  default     = "ghostcache"
+}
+
+variable "environment" {
+  description = "Deployment environment."
+  type        = string
+  default     = "production"
+}
+
+variable "vpc_cidr" {
+  description = "CIDR for the dedicated observability VPC."
+  type        = string
+  default     = "10.60.0.0/16"
+}
+
+variable "public_subnet_cidrs" {
+  description = "Two public subnet CIDRs for the ALB and NAT gateway."
+  type        = list(string)
+  default     = ["10.60.1.0/24", "10.60.2.0/24"]
+
+  validation {
+    condition     = length(var.public_subnet_cidrs) == 2
+    error_message = "Exactly two public subnet CIDRs are required."
+  }
+}
+
+variable "private_subnet_cidrs" {
+  description = "Two private subnet CIDRs for the ELK host."
+  type        = list(string)
+  default     = ["10.60.11.0/24", "10.60.12.0/24"]
+
+  validation {
+    condition     = length(var.private_subnet_cidrs) == 2
+    error_message = "Exactly two private subnet CIDRs are required."
+  }
+}
+
+variable "instance_type" {
+  description = "EC2 instance type for the single-node ELK host."
+  type        = string
+  default     = "m7i.large"
+}
+
+variable "root_volume_size_gib" {
+  description = "Encrypted gp3 root volume size. Elasticsearch data is stored here."
+  type        = number
+  default     = 200
+
+  validation {
+    condition     = var.root_volume_size_gib >= 100
+    error_message = "Use at least 100 GiB for an ELK deployment."
+  }
+}
+
+variable "root_volume_iops" {
+  description = "gp3 provisioned IOPS."
+  type        = number
+  default     = 3000
+}
+
+variable "root_volume_throughput" {
+  description = "gp3 throughput in MiB/s."
+  type        = number
+  default     = 125
+}
+
+variable "elastic_stack_version" {
+  description = "Pinned Elasticsearch, Kibana, and Logstash image version."
+  type        = string
+  default     = "8.19.4"
+}
+
+variable "elastic_java_heap" {
+  description = "Elasticsearch JVM heap. Keep this at or below half of instance memory."
+  type        = string
+  default     = "2g"
+}
+
+variable "logstash_java_heap" {
+  description = "Logstash JVM heap."
+  type        = string
+  default     = "1g"
+}
+
+variable "certificate_arn" {
+  description = "ACM certificate ARN used by the public HTTPS ALB listener."
+  type        = string
+}
+
+variable "hostname" {
+  description = "Public hostname intended for Kibana and ingestion, for example elk.ghostcache.app."
+  type        = string
+}
+
+variable "create_route53_record" {
+  description = "Create a Route53 alias record. Leave false when DNS is managed by Cloudflare."
+  type        = bool
+  default     = false
+}
+
+variable "route53_zone_id" {
+  description = "Route53 hosted zone ID when create_route53_record is true."
+  type        = string
+  default     = ""
+}
+
+variable "kibana_allowed_cidrs" {
+  description = "IPv4 CIDRs allowed to reach Kibana through the ALB."
+  type        = list(string)
+}
+
+variable "ingest_allowed_cidrs" {
+  description = "IPv4 CIDRs allowed to POST logs to /ingest. Authentication is also required."
+  type        = list(string)
+}
+
+variable "ssh_allowed_cidrs" {
+  description = "Optional IPv4 CIDRs allowed to SSH to the host. Prefer SSM and leave empty."
+  type        = list(string)
+  default     = []
+}
+
+variable "ssh_key_name" {
+  description = "Optional EC2 key pair name. Prefer SSM Session Manager."
+  type        = string
+  default     = null
+}
+
+variable "snapshot_bucket_name" {
+  description = "Optional globally unique S3 bucket name for future Elasticsearch snapshots. Defaults to an account-derived name."
+  type        = string
+  default     = ""
+}
+
+variable "snapshot_retention_days" {
+  description = "Days before S3 snapshot objects expire."
+  type        = number
+  default     = 30
+}
+
+variable "enable_alb_deletion_protection" {
+  description = "Protect the public ALB from accidental Terraform deletion."
+  type        = bool
+  default     = true
+}
+
+variable "enable_waf" {
+  description = "Use AWS WAF to enforce separate source CIDRs for Kibana and /ingest."
+  type        = bool
+  default     = true
+}
+
+variable "tags" {
+  description = "Additional tags applied to resources."
+  type        = map(string)
+  default     = {}
+}

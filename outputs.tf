@@ -1,0 +1,30 @@
+output "kibana_url" {
+  description = "Kibana URL after DNS points the hostname at the ALB."
+  value       = "https://${var.hostname}"
+}
+
+output "ingest_url" {
+  description = "Authenticated HTTP JSON ingestion endpoint."
+  value       = "https://${var.hostname}/ingest"
+}
+
+output "load_balancer_dns_name" {
+  description = "Create a Cloudflare DNS record pointing the hostname to this ALB name."
+  value       = aws_lb.this.dns_name
+}
+
+output "credentials_secret_arn" {
+  description = "Secrets Manager ARN containing Elastic, Kibana system, and ingestion credentials."
+  value       = aws_secretsmanager_secret.credentials.arn
+}
+
+output "instance_id" {
+  description = "ELK host instance ID for SSM Session Manager."
+  value       = aws_instance.elk.id
+}
+
+output "snapshot_bucket_name" {
+  description = "S3 bucket reserved for Elasticsearch snapshots."
+  value       = aws_s3_bucket.snapshots.bucket
+}
+
