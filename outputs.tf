@@ -27,3 +27,11 @@ output "snapshot_bucket_name" {
   description = "S3 bucket reserved for Elasticsearch snapshots."
   value       = aws_s3_bucket.snapshots.bucket
 }
+
+output "ssm_parameter_names" {
+  description = "SSM parameter names exported for downstream stacks such as REDIS."
+  value = merge(
+    local.elk_ssm_parameter_names,
+    local.elk_ssm_secure_parameter_names
+  )
+}

@@ -118,6 +118,15 @@ Use:
 - `elastic_username` and `elastic_password` to sign in to Kibana;
 - `ingest_username` and `ingest_password` for `/ingest`.
 
+The stack also exports the ingestion endpoint and credentials into AWS Systems
+Manager Parameter Store so downstream Terraform stacks can import them. The
+parameter names are:
+
+- `/${name_prefix}/${environment}/elk/INGEST_URL`
+- `/${name_prefix}/${environment}/elk/INGEST_USERNAME`
+- `/${name_prefix}/${environment}/elk/INGEST_PASSWORD`
+- `/${name_prefix}/${environment}/elk/KIBANA_URL`
+
 ## Sending a test event
 
 ```bash
