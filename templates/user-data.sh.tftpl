@@ -65,7 +65,7 @@ printf '%s:%s\n' \
   "$INGEST_USERNAME" \
   "$(openssl passwd -apr1 "$INGEST_PASSWORD")" \
   >/opt/ghostcache-elk/config/ingest.htpasswd
-chmod 0640 /opt/ghostcache-elk/config/ingest.htpasswd
+chmod 0644 /opt/ghostcache-elk/config/ingest.htpasswd
 
 cat >/etc/systemd/system/ghostcache-elk.service <<'UNIT'
 [Unit]
