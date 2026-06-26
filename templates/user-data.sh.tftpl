@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-dnf install -y awscli-2 docker jq openssl curl
+dnf install -y awscli-2 docker jq openssl curl-minimal
 systemctl enable --now docker
 
 if ! docker compose version >/dev/null 2>&1; then
