@@ -4,14 +4,14 @@ data "aws_availability_zones" "available" {
 }
 
 locals {
-  stack_name           = "${var.name_prefix}-${var.environment}-elk"
-  elk_runtime_enabled  = var.enable_runtime_gate
-  tls_enabled          = var.certificate_arn != ""
-  public_scheme        = local.tls_enabled ? "https" : "http"
-  default_kibana_url   = "http://localhost:5601"
-  default_ingest_url   = "http://localhost:8080/ingest"
-  default_ingest_user  = "log_ingest"
-  default_kibana_user  = "elastic"
+  stack_name                   = "${var.name_prefix}-${var.environment}-elk"
+  elk_runtime_enabled          = var.enable_runtime_gate
+  tls_enabled                  = var.certificate_arn != ""
+  public_scheme                = local.tls_enabled ? "https" : "http"
+  default_kibana_url           = "http://localhost:5601"
+  default_ingest_url           = "http://localhost:8080/ingest"
+  default_ingest_user          = "log_ingest"
+  default_kibana_user          = "elastic"
   default_placeholder_password = "disabled-until-runtime-enabled"
 
   common_tags = merge(

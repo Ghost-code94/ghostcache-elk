@@ -1,9 +1,9 @@
 locals {
   elk_ssm_parameter_values = {
-    INGEST_URL       = local.ingest_url
-    INGEST_USERNAME  = local.default_ingest_user
-    KIBANA_URL       = local.kibana_url
-    KIBANA_USERNAME  = local.default_kibana_user
+    INGEST_URL      = local.ingest_url
+    INGEST_USERNAME = local.default_ingest_user
+    KIBANA_URL      = local.kibana_url
+    KIBANA_USERNAME = local.default_kibana_user
   }
 
   elk_ssm_secure_parameter_values = {

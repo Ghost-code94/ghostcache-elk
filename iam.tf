@@ -64,6 +64,6 @@ resource "aws_iam_role_policy" "host" {
 
 resource "aws_iam_instance_profile" "host" {
   count = local.elk_runtime_enabled ? 1 : 0
-  name = "${local.stack_name}-host"
-  role = aws_iam_role.host[0].name
+  name  = "${local.stack_name}-host"
+  role  = aws_iam_role.host[0].name
 }
