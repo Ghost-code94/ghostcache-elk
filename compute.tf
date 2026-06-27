@@ -1,4 +1,5 @@
 data "aws_ami" "amazon_linux_2023" {
+  count       = local.elk_runtime_enabled ? 1 : 0
   most_recent = true
   owners      = ["amazon"]
 
@@ -19,17 +20,18 @@ data "aws_ami" "amazon_linux_2023" {
 }
 
 resource "aws_instance" "elk" {
-  ami                    = data.aws_ami.amazon_linux_2023.id
+  count                  = local.elk_runtime_enabled ? 1 : 0
+  ami                    = data.aws_ami.amazon_linux_2023[0].id
   instance_type          = var.instance_type
   subnet_id              = aws_subnet.private[0].id
-  vpc_security_group_ids = [aws_security_group.host.id]
-  iam_instance_profile   = aws_iam_instance_profile.host.name
+  vpc_security_group_ids = [aws_security_group.host[0].id]
+  iam_instance_profile   = aws_iam_instance_profile.host[0].name
   key_name               = var.ssh_key_name
 
   user_data_replace_on_change = true
   user_data = templatefile("${path.module}/templates/user-data.sh.tftpl", {
     aws_region              = var.aws_region
-    credentials_secret_arn  = aws_secretsmanager_secret.credentials.arn
+    credentials_secret_arn  = aws_secretsmanager_secret.credentials[0].arn
     compose_content_base64  = base64encode(local.compose_content)
     logstash_content_base64 = base64encode(local.logstash_pipeline_content)
     nginx_content_base64    = base64encode(local.nginx_content)

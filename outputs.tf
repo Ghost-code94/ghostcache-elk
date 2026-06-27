@@ -1,31 +1,31 @@
 output "kibana_url" {
   description = "Kibana URL. Uses the ALB DNS name when hostname is empty."
-  value       = "${local.public_scheme}://${var.hostname != "" ? var.hostname : aws_lb.this.dns_name}"
+  value       = local.kibana_url
 }
 
 output "ingest_url" {
   description = "Authenticated HTTP JSON ingestion endpoint."
-  value       = "${local.public_scheme}://${var.hostname != "" ? var.hostname : aws_lb.this.dns_name}/ingest"
+  value       = local.ingest_url
 }
 
 output "load_balancer_dns_name" {
   description = "Create a Cloudflare DNS record pointing the hostname to this ALB name."
-  value       = aws_lb.this.dns_name
+  value       = try(aws_lb.this[0].dns_name, null)
 }
 
 output "credentials_secret_arn" {
   description = "Secrets Manager ARN containing Elastic, Kibana system, and ingestion credentials."
-  value       = aws_secretsmanager_secret.credentials.arn
+  value       = try(aws_secretsmanager_secret.credentials[0].arn, null)
 }
 
 output "instance_id" {
   description = "ELK host instance ID for SSM Session Manager."
-  value       = aws_instance.elk.id
+  value       = try(aws_instance.elk[0].id, null)
 }
 
 output "snapshot_bucket_name" {
   description = "S3 bucket reserved for Elasticsearch snapshots."
-  value       = aws_s3_bucket.snapshots.bucket
+  value       = try(aws_s3_bucket.snapshots[0].bucket, null)
 }
 
 output "ssm_parameter_names" {

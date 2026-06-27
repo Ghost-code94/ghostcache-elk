@@ -26,6 +26,12 @@ variable "environment" {
   }
 }
 
+variable "enable_runtime_gate" {
+  description = "Whether to create the ELK runtime infrastructure. When false, placeholder SSM parameters are still maintained for downstream stacks."
+  type        = bool
+  default     = true
+}
+
 variable "vpc_cidr" {
   description = "CIDR for the dedicated observability VPC."
   type        = string
@@ -135,8 +141,8 @@ variable "kibana_allowed_cidrs" {
   type        = list(string)
 
   validation {
-    condition     = length(var.kibana_allowed_cidrs) > 0 && alltrue([for cidr in var.kibana_allowed_cidrs : can(cidrnetmask(cidr))])
-    error_message = "Provide at least one valid IPv4 CIDR for Kibana access."
+    condition     = alltrue([for cidr in var.kibana_allowed_cidrs : can(cidrnetmask(cidr))])
+    error_message = "Every Kibana access CIDR must be a valid IPv4 CIDR."
   }
 }
 
@@ -145,8 +151,8 @@ variable "ingest_allowed_cidrs" {
   type        = list(string)
 
   validation {
-    condition     = length(var.ingest_allowed_cidrs) > 0 && alltrue([for cidr in var.ingest_allowed_cidrs : can(cidrnetmask(cidr))])
-    error_message = "Provide at least one valid IPv4 CIDR for ingestion."
+    condition     = alltrue([for cidr in var.ingest_allowed_cidrs : can(cidrnetmask(cidr))])
+    error_message = "Every ingestion CIDR must be a valid IPv4 CIDR."
   }
 }
 

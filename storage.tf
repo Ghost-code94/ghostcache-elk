@@ -1,4 +1,5 @@
 resource "aws_s3_bucket" "snapshots" {
+  count         = local.elk_runtime_enabled ? 1 : 0
   bucket        = local.snapshot_bucket_name
   force_destroy = true
 
@@ -8,7 +9,8 @@ resource "aws_s3_bucket" "snapshots" {
 }
 
 resource "aws_s3_bucket_versioning" "snapshots" {
-  bucket = aws_s3_bucket.snapshots.id
+  count  = local.elk_runtime_enabled ? 1 : 0
+  bucket = aws_s3_bucket.snapshots[0].id
 
   versioning_configuration {
     status = "Enabled"
@@ -16,7 +18,8 @@ resource "aws_s3_bucket_versioning" "snapshots" {
 }
 
 resource "aws_s3_bucket_server_side_encryption_configuration" "snapshots" {
-  bucket = aws_s3_bucket.snapshots.id
+  count  = local.elk_runtime_enabled ? 1 : 0
+  bucket = aws_s3_bucket.snapshots[0].id
 
   rule {
     apply_server_side_encryption_by_default {
@@ -26,7 +29,8 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "snapshots" {
 }
 
 resource "aws_s3_bucket_public_access_block" "snapshots" {
-  bucket = aws_s3_bucket.snapshots.id
+  count  = local.elk_runtime_enabled ? 1 : 0
+  bucket = aws_s3_bucket.snapshots[0].id
 
   block_public_acls       = true
   block_public_policy     = true
@@ -35,7 +39,8 @@ resource "aws_s3_bucket_public_access_block" "snapshots" {
 }
 
 resource "aws_s3_bucket_lifecycle_configuration" "snapshots" {
-  bucket = aws_s3_bucket.snapshots.id
+  count  = local.elk_runtime_enabled ? 1 : 0
+  bucket = aws_s3_bucket.snapshots[0].id
 
   rule {
     id     = "expire-old-snapshots"

@@ -10,22 +10,26 @@ data "aws_iam_policy_document" "ec2_assume_role" {
 }
 
 resource "aws_iam_role" "host" {
+  count              = local.elk_runtime_enabled ? 1 : 0
   name               = "${local.stack_name}-host"
   assume_role_policy = data.aws_iam_policy_document.ec2_assume_role.json
 }
 
 resource "aws_iam_role_policy_attachment" "ssm" {
-  role       = aws_iam_role.host.name
+  count      = local.elk_runtime_enabled ? 1 : 0
+  role       = aws_iam_role.host[0].name
   policy_arn = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
 }
 
 data "aws_iam_policy_document" "host" {
+  count = local.elk_runtime_enabled ? 1 : 0
+
   statement {
     sid = "ReadCredentials"
     actions = [
       "secretsmanager:GetSecretValue"
     ]
-    resources = [aws_secretsmanager_secret.credentials.arn]
+    resources = [aws_secretsmanager_secret.credentials[0].arn]
   }
 
   statement {
@@ -35,7 +39,7 @@ data "aws_iam_policy_document" "host" {
       "s3:GetBucketLocation",
       "s3:ListBucketMultipartUploads"
     ]
-    resources = [aws_s3_bucket.snapshots.arn]
+    resources = [aws_s3_bucket.snapshots[0].arn]
   }
 
   statement {
@@ -47,17 +51,19 @@ data "aws_iam_policy_document" "host" {
       "s3:AbortMultipartUpload",
       "s3:ListMultipartUploadParts"
     ]
-    resources = ["${aws_s3_bucket.snapshots.arn}/*"]
+    resources = ["${aws_s3_bucket.snapshots[0].arn}/*"]
   }
 }
 
 resource "aws_iam_role_policy" "host" {
+  count  = local.elk_runtime_enabled ? 1 : 0
   name   = "ELKHostAccess"
-  role   = aws_iam_role.host.id
-  policy = data.aws_iam_policy_document.host.json
+  role   = aws_iam_role.host[0].id
+  policy = data.aws_iam_policy_document.host[0].json
 }
 
 resource "aws_iam_instance_profile" "host" {
+  count = local.elk_runtime_enabled ? 1 : 0
   name = "${local.stack_name}-host"
-  role = aws_iam_role.host.name
+  role = aws_iam_role.host[0].name
 }

@@ -1,8 +1,9 @@
 resource "aws_lb" "this" {
+  count              = local.elk_runtime_enabled ? 1 : 0
   name               = substr("${local.stack_name}-alb", 0, 32)
   internal           = false
   load_balancer_type = "application"
-  security_groups    = [aws_security_group.alb.id]
+  security_groups    = [aws_security_group.alb[0].id]
   subnets            = aws_subnet.public[*].id
 
   enable_deletion_protection = var.enable_alb_deletion_protection
@@ -13,11 +14,12 @@ resource "aws_lb" "this" {
 }
 
 resource "aws_lb_target_group" "proxy" {
+  count       = local.elk_runtime_enabled ? 1 : 0
   name        = substr("${local.stack_name}-proxy", 0, 32)
   port        = 8080
   protocol    = "HTTP"
   target_type = "instance"
-  vpc_id      = aws_vpc.this.id
+  vpc_id      = aws_vpc.this[0].id
 
   health_check {
     enabled             = true
@@ -37,28 +39,29 @@ resource "aws_lb_target_group" "proxy" {
 }
 
 resource "aws_lb_target_group_attachment" "proxy" {
-  target_group_arn = aws_lb_target_group.proxy.arn
-  target_id        = aws_instance.elk.id
+  count            = local.elk_runtime_enabled ? 1 : 0
+  target_group_arn = aws_lb_target_group.proxy[0].arn
+  target_id        = aws_instance.elk[0].id
   port             = 8080
 }
 
 resource "aws_lb_listener" "http" {
-  count = local.tls_enabled ? 0 : 1
+  count = local.elk_runtime_enabled && !local.tls_enabled ? 1 : 0
 
-  load_balancer_arn = aws_lb.this.arn
+  load_balancer_arn = aws_lb.this[0].arn
   port              = 80
   protocol          = "HTTP"
 
   default_action {
     type             = "forward"
-    target_group_arn = aws_lb_target_group.proxy.arn
+    target_group_arn = aws_lb_target_group.proxy[0].arn
   }
 }
 
 resource "aws_lb_listener" "https" {
-  count = local.tls_enabled ? 1 : 0
+  count = local.elk_runtime_enabled && local.tls_enabled ? 1 : 0
 
-  load_balancer_arn = aws_lb.this.arn
+  load_balancer_arn = aws_lb.this[0].arn
   port              = 443
   protocol          = "HTTPS"
   ssl_policy        = "ELBSecurityPolicy-TLS13-1-2-2021-06"
@@ -66,7 +69,7 @@ resource "aws_lb_listener" "https" {
 
   default_action {
     type             = "forward"
-    target_group_arn = aws_lb_target_group.proxy.arn
+    target_group_arn = aws_lb_target_group.proxy[0].arn
   }
 
   lifecycle {

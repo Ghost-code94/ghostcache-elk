@@ -1,12 +1,14 @@
 locals {
   elk_ssm_parameter_values = {
-    INGEST_URL      = "${local.public_scheme}://${var.hostname != "" ? var.hostname : aws_lb.this.dns_name}/ingest"
-    INGEST_USERNAME = "log_ingest"
-    KIBANA_URL      = "${local.public_scheme}://${var.hostname != "" ? var.hostname : aws_lb.this.dns_name}"
+    INGEST_URL       = local.ingest_url
+    INGEST_USERNAME  = local.default_ingest_user
+    KIBANA_URL       = local.kibana_url
+    KIBANA_USERNAME  = local.default_kibana_user
   }
 
   elk_ssm_secure_parameter_values = {
-    INGEST_PASSWORD = random_password.ingest.result
+    INGEST_PASSWORD = local.elk_runtime_enabled ? random_password.ingest[0].result : local.default_placeholder_password
+    KIBANA_PASSWORD = local.elk_runtime_enabled ? random_password.elastic[0].result : local.default_placeholder_password
   }
 
   elk_ssm_parameter_names = {
