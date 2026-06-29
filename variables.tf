@@ -32,6 +32,24 @@ variable "enable_runtime_gate" {
   default     = true
 }
 
+variable "use_redis_network_from_ssm" {
+  description = "Deploy the ELK runtime into the REDIS-managed VPC and subnets resolved from SSM instead of creating a dedicated VPC."
+  type        = bool
+  default     = false
+}
+
+variable "redis_network_name_prefix" {
+  description = "Name prefix used by the REDIS stack when publishing network IDs to SSM."
+  type        = string
+  default     = "ghostcache"
+}
+
+variable "redis_network_environment" {
+  description = "Environment used by the REDIS stack when publishing network IDs to SSM."
+  type        = string
+  default     = "dev"
+}
+
 variable "vpc_cidr" {
   description = "CIDR for the dedicated observability VPC."
   type        = string
@@ -156,6 +174,17 @@ variable "ingest_allowed_cidrs" {
   }
 }
 
+variable "grafana_allowed_cidrs" {
+  description = "Optional IPv4 CIDRs allowed to reach Grafana through the ALB. Defaults to kibana_allowed_cidrs when empty."
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for cidr in var.grafana_allowed_cidrs : can(cidrnetmask(cidr))])
+    error_message = "Every Grafana access CIDR must be a valid IPv4 CIDR."
+  }
+}
+
 variable "ssh_allowed_cidrs" {
   description = "Optional IPv4 CIDRs allowed to SSH to the host. Prefer SSM and leave empty."
   type        = list(string)
@@ -178,6 +207,18 @@ variable "snapshot_retention_days" {
   description = "Days before S3 snapshot objects expire."
   type        = number
   default     = 30
+}
+
+variable "prometheus_retention_time" {
+  description = "Prometheus local retention period."
+  type        = string
+  default     = "7d"
+}
+
+variable "prometheus_additional_scrape_targets" {
+  description = "Additional host:port Prometheus scrape targets reachable from the observability host."
+  type        = list(string)
+  default     = []
 }
 
 variable "enable_alb_deletion_protection" {

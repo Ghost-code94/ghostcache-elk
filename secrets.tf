@@ -37,6 +37,13 @@ resource "random_password" "kibana_reporting_key" {
   special = false
 }
 
+resource "random_password" "grafana_admin" {
+  count            = local.elk_runtime_enabled ? 1 : 0
+  length           = 32
+  special          = true
+  override_special = "_-"
+}
+
 resource "aws_secretsmanager_secret" "credentials" {
   count                   = local.elk_runtime_enabled ? 1 : 0
   name                    = "${local.stack_name}/credentials"
@@ -60,5 +67,7 @@ resource "aws_secretsmanager_secret_version" "credentials" {
     kibana_security_key      = random_password.kibana_security_key[0].result
     kibana_saved_objects_key = random_password.kibana_saved_objects_key[0].result
     kibana_reporting_key     = random_password.kibana_reporting_key[0].result
+    grafana_admin_username   = local.default_grafana_user
+    grafana_admin_password   = random_password.grafana_admin[0].result
   })
 }

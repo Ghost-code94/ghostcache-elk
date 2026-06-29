@@ -2,10 +2,10 @@ resource "aws_security_group" "alb" {
   count       = local.elk_runtime_enabled ? 1 : 0
   name        = "${local.stack_name}-alb"
   description = "Public access to Kibana and the authenticated log ingestion endpoint"
-  vpc_id      = aws_vpc.this[0].id
+  vpc_id      = local.resolved_vpc_id
 
   dynamic "ingress" {
-    for_each = toset(distinct(concat(var.kibana_allowed_cidrs, var.ingest_allowed_cidrs)))
+    for_each = toset(distinct(concat(var.kibana_allowed_cidrs, local.effective_grafana_allowed_cidrs, var.ingest_allowed_cidrs)))
     content {
       description = local.tls_enabled ? "HTTPS clients" : "HTTP clients"
       from_port   = local.tls_enabled ? 443 : 80
@@ -19,7 +19,7 @@ resource "aws_security_group" "alb" {
     from_port   = 8080
     to_port     = 8080
     protocol    = "tcp"
-    cidr_blocks = [var.vpc_cidr]
+    cidr_blocks = [local.resolved_vpc_cidr]
   }
 
   tags = {
@@ -31,7 +31,7 @@ resource "aws_security_group" "host" {
   count       = local.elk_runtime_enabled ? 1 : 0
   name        = "${local.stack_name}-host"
   description = "ELK host access from the ALB and optional administrative CIDRs"
-  vpc_id      = aws_vpc.this[0].id
+  vpc_id      = local.resolved_vpc_id
 
   ingress {
     description     = "Reverse proxy from ALB"

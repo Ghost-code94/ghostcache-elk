@@ -70,6 +70,18 @@ No REDIS Terraform state, pre-existing VPC, DNS zone, certificate, SSH key, or
 manually created secret is required. With only AWS credentials and the required
 CIDR variables, the stack applies using the generated ALB HTTP endpoint.
 
+When you want ELK to run inside the REDIS AWS network instead of creating a
+dedicated VPC, set `use_redis_network_from_ssm=true` and point
+`redis_network_name_prefix` / `redis_network_environment` at the REDIS SSM
+contract. In that mode ELK reads:
+
+- `/<redis_network_name_prefix>/<redis_network_environment>/runtime/network/VPC_ID`
+- `/<redis_network_name_prefix>/<redis_network_environment>/runtime/network/PRIVATE_SUBNET_IDS`
+- `/<redis_network_name_prefix>/<redis_network_environment>/runtime/network/PUBLIC_SUBNET_IDS`
+
+and deploys the ELK host into the first REDIS public subnet so bootstrap does
+not depend on a REDIS NAT gateway being present.
+
 ## Deploy
 
 ```bash

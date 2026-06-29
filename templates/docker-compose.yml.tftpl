@@ -85,6 +85,41 @@ services:
       TELEMETRY_ENABLED: "false"
     networks: [elk]
 
+  prometheus:
+    image: prom/prometheus:v2.53.1
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=${prometheus_retention_time}
+    volumes:
+      - /opt/ghostcache-elk/config/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - /opt/ghostcache-elk/data/prometheus:/prometheus
+    networks: [elk]
+
+  grafana:
+    image: grafana/grafana:11.1.4
+    restart: unless-stopped
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+      prometheus:
+        condition: service_started
+    environment:
+      GF_SECURITY_ADMIN_USER: "$${GRAFANA_ADMIN_USER}"
+      GF_SECURITY_ADMIN_PASSWORD: "$${GRAFANA_ADMIN_PASSWORD}"
+      GF_SERVER_ROOT_URL: "%(protocol)s://%(domain)s/grafana/"
+      GF_SERVER_SERVE_FROM_SUB_PATH: "true"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_SECURITY_COOKIE_SECURE: "false"
+      GRAFANA_ELASTICSEARCH_PASSWORD: "$${ELASTIC_PASSWORD}"
+    volumes:
+      - /opt/ghostcache-elk/config/grafana-datasources.yml:/etc/grafana/provisioning/datasources/datasources.yml:ro
+      - /opt/ghostcache-elk/data/grafana:/var/lib/grafana
+    networks: [elk]
+
   logstash:
     image: docker.elastic.co/logstash/logstash:${elastic_stack_version}
     restart: unless-stopped
@@ -107,6 +142,7 @@ services:
     restart: unless-stopped
     depends_on:
       - kibana
+      - grafana
       - logstash
     ports:
       - "8080:8080"

@@ -1,0 +1,19 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets:
+          - prometheus:9090
+
+%{ if length(additional_scrape_targets) > 0 ~}
+  - job_name: additional-targets
+    metrics_path: /metrics
+    static_configs:
+      - targets:
+%{ for target in additional_scrape_targets ~}
+          - ${target}
+%{ endfor ~}
+%{ endif ~}

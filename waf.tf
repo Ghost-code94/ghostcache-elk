@@ -18,6 +18,16 @@ resource "aws_wafv2_ip_set" "ingest" {
   addresses          = var.ingest_allowed_cidrs
 }
 
+resource "aws_wafv2_ip_set" "grafana" {
+  count = local.elk_runtime_enabled && var.enable_waf ? 1 : 0
+
+  name               = "${local.stack_name}-grafana"
+  description        = "Networks allowed to access the Grafana user interface"
+  scope              = "REGIONAL"
+  ip_address_version = "IPV4"
+  addresses          = local.effective_grafana_allowed_cidrs
+}
+
 resource "aws_wafv2_web_acl" "this" {
   count = local.elk_runtime_enabled && var.enable_waf ? 1 : 0
 
@@ -89,17 +99,37 @@ resource "aws_wafv2_web_acl" "this" {
         statement {
           not_statement {
             statement {
-              byte_match_statement {
-                positional_constraint = "STARTS_WITH"
-                search_string         = "/ingest"
+              or_statement {
+                statement {
+                  byte_match_statement {
+                    positional_constraint = "STARTS_WITH"
+                    search_string         = "/ingest"
 
-                field_to_match {
-                  uri_path {}
+                    field_to_match {
+                      uri_path {}
+                    }
+
+                    text_transformation {
+                      priority = 0
+                      type     = "NONE"
+                    }
+                  }
                 }
 
-                text_transformation {
-                  priority = 0
-                  type     = "NONE"
+                statement {
+                  byte_match_statement {
+                    positional_constraint = "STARTS_WITH"
+                    search_string         = "/grafana"
+
+                    field_to_match {
+                      uri_path {}
+                    }
+
+                    text_transformation {
+                      priority = 0
+                      type     = "NONE"
+                    }
+                  }
                 }
               }
             }
@@ -111,6 +141,47 @@ resource "aws_wafv2_web_acl" "this" {
     visibility_config {
       cloudwatch_metrics_enabled = true
       metric_name                = "${local.stack_name}-kibana"
+      sampled_requests_enabled   = true
+    }
+  }
+
+  rule {
+    name     = "AllowGrafana"
+    priority = 30
+
+    action {
+      allow {}
+    }
+
+    statement {
+      and_statement {
+        statement {
+          ip_set_reference_statement {
+            arn = aws_wafv2_ip_set.grafana[0].arn
+          }
+        }
+
+        statement {
+          byte_match_statement {
+            positional_constraint = "STARTS_WITH"
+            search_string         = "/grafana"
+
+            field_to_match {
+              uri_path {}
+            }
+
+            text_transformation {
+              priority = 0
+              type     = "NONE"
+            }
+          }
+        }
+      }
+    }
+
+    visibility_config {
+      cloudwatch_metrics_enabled = true
+      metric_name                = "${local.stack_name}-grafana"
       sampled_requests_enabled   = true
     }
   }

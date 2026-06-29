@@ -11,6 +11,24 @@ on:
         options:
           - "false"
           - "true"
+      use_redis_network_from_ssm:
+        description: "Deploy ELK into the REDIS VPC/subnets resolved from SSM"
+        required: true
+        default: "false"
+        type: choice
+        options:
+          - "false"
+          - "true"
+      redis_network_name_prefix:
+        description: "REDIS name prefix used in the network SSM parameter paths"
+        required: true
+        default: "ghostcache"
+        type: string
+      redis_network_environment:
+        description: "REDIS environment used in the network SSM parameter paths"
+        required: true
+        default: "dev"
+        type: string
 
 permissions:
   contents: read
@@ -56,6 +74,9 @@ jobs:
         shell: bash
         run: |
           echo "TF_VAR_enable_runtime_gate=${{ github.event.inputs.enable_runtime_gate }}" >> "$GITHUB_ENV"
+          echo "TF_VAR_use_redis_network_from_ssm=${{ github.event.inputs.use_redis_network_from_ssm }}" >> "$GITHUB_ENV"
+          echo "TF_VAR_redis_network_name_prefix=${{ github.event.inputs.redis_network_name_prefix }}" >> "$GITHUB_ENV"
+          echo "TF_VAR_redis_network_environment=${{ github.event.inputs.redis_network_environment }}" >> "$GITHUB_ENV"
 
           if [[ "${{ github.event.inputs.enable_runtime_gate }}" == "true" ]]; then
             kibana_allowed_cidrs_parameter="/${{ secrets.TF_VAR_name_prefix }}/${{ secrets.TF_VAR_environment }}/elk/KIBANA_ALLOWED_CIDRS"

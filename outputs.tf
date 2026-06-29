@@ -3,6 +3,11 @@ output "kibana_url" {
   value       = local.kibana_url
 }
 
+output "grafana_url" {
+  description = "Grafana URL served behind the shared ALB."
+  value       = local.grafana_url
+}
+
 output "ingest_url" {
   description = "Authenticated HTTP JSON ingestion endpoint."
   value       = local.ingest_url

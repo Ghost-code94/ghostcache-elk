@@ -4,7 +4,7 @@ resource "aws_lb" "this" {
   internal           = false
   load_balancer_type = "application"
   security_groups    = [aws_security_group.alb[0].id]
-  subnets            = aws_subnet.public[*].id
+  subnets            = local.resolved_public_subnet_ids
 
   enable_deletion_protection = var.enable_alb_deletion_protection
 
@@ -19,7 +19,7 @@ resource "aws_lb_target_group" "proxy" {
   port        = 8080
   protocol    = "HTTP"
   target_type = "instance"
-  vpc_id      = aws_vpc.this[0].id
+  vpc_id      = local.resolved_vpc_id
 
   health_check {
     enabled             = true

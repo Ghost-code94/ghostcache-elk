@@ -16,9 +16,13 @@ fi
 
 mkdir -p \
   /opt/ghostcache-elk/config \
-  /opt/ghostcache-elk/data/elasticsearch
+  /opt/ghostcache-elk/data/elasticsearch \
+  /opt/ghostcache-elk/data/prometheus \
+  /opt/ghostcache-elk/data/grafana
 
 chown -R 1000:1000 /opt/ghostcache-elk/data/elasticsearch
+chown -R 65534:65534 /opt/ghostcache-elk/data/prometheus
+chown -R 472:472 /opt/ghostcache-elk/data/grafana
 chmod 0750 /opt/ghostcache-elk
 
 cat >/etc/sysctl.d/99-elasticsearch.conf <<'SYSCTL'
@@ -30,6 +34,8 @@ sysctl --system
 echo '${compose_content_base64}' | base64 -d >/opt/ghostcache-elk/docker-compose.yml
 echo '${logstash_content_base64}' | base64 -d >/opt/ghostcache-elk/config/logstash.conf
 echo '${nginx_content_base64}' | base64 -d >/opt/ghostcache-elk/config/nginx.conf
+echo '${prometheus_content_base64}' | base64 -d >/opt/ghostcache-elk/config/prometheus.yml
+echo '${grafana_datasources_base64}' | base64 -d >/opt/ghostcache-elk/config/grafana-datasources.yml
 
 SECRET_JSON=""
 for attempt in $(seq 1 30); do
@@ -48,6 +54,8 @@ ELASTIC_PASSWORD="$(jq -r '.elastic_password' <<<"$SECRET_JSON")"
 KIBANA_SYSTEM_PASSWORD="$(jq -r '.kibana_system_password' <<<"$SECRET_JSON")"
 INGEST_USERNAME="$(jq -r '.ingest_username' <<<"$SECRET_JSON")"
 INGEST_PASSWORD="$(jq -r '.ingest_password' <<<"$SECRET_JSON")"
+GRAFANA_ADMIN_USERNAME="$(jq -r '.grafana_admin_username' <<<"$SECRET_JSON")"
+GRAFANA_ADMIN_PASSWORD="$(jq -r '.grafana_admin_password' <<<"$SECRET_JSON")"
 KIBANA_SECURITY_KEY="$(jq -r '.kibana_security_key' <<<"$SECRET_JSON")"
 KIBANA_SAVED_OBJECTS_KEY="$(jq -r '.kibana_saved_objects_key' <<<"$SECRET_JSON")"
 KIBANA_REPORTING_KEY="$(jq -r '.kibana_reporting_key' <<<"$SECRET_JSON")"
@@ -58,6 +66,8 @@ KIBANA_SYSTEM_PASSWORD=$KIBANA_SYSTEM_PASSWORD
 KIBANA_SECURITY_KEY=$KIBANA_SECURITY_KEY
 KIBANA_SAVED_OBJECTS_KEY=$KIBANA_SAVED_OBJECTS_KEY
 KIBANA_REPORTING_KEY=$KIBANA_REPORTING_KEY
+GRAFANA_ADMIN_USER=$GRAFANA_ADMIN_USERNAME
+GRAFANA_ADMIN_PASSWORD=$GRAFANA_ADMIN_PASSWORD
 ENV
 chmod 0600 /opt/ghostcache-elk/.env
 
