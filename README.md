@@ -83,7 +83,7 @@ terraform apply
 
 If you want a dedicated AWS remote backend first, bootstrap it from
 [`bootstrap/backend`](</Users/ghost/Founder/ghostcacheApp/ghostcache-elk/bootstrap/backend/README.md>).
-That creates a separate S3 state bucket and DynamoDB lock table for this repo.
+That creates a separate S3 state bucket for this repo.
 
 The default standalone endpoint is HTTP so the stack can be created without an
 external certificate or DNS dependency. Do not send production credentials or
@@ -126,6 +126,11 @@ parameter names are:
 - `/${name_prefix}/${environment}/elk/INGEST_USERNAME`
 - `/${name_prefix}/${environment}/elk/INGEST_PASSWORD`
 - `/${name_prefix}/${environment}/elk/KIBANA_URL`
+
+When the ELK runtime gate is enabled from GitHub Actions, the workflow also
+expects REDIS to have published the current ingest CIDR allowlist at:
+
+- `/${name_prefix}/${environment}/elk/INGEST_ALLOWED_CIDRS`
 
 ## Sending a test event
 
