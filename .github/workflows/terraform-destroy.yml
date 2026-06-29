@@ -65,8 +65,8 @@ jobs:
       - name: Terraform Init
         shell: bash
         run: |
-          if [[ -z "${{ secrets.TF_STATE_BUCKET }}" || -z "${{ secrets.TF_STATE_LOCK_TABLE }}" || -z "${{ secrets.TF_STATE_REGION }}" ]]; then
-            echo "Missing one or more required backend secrets: TF_STATE_BUCKET, TF_STATE_LOCK_TABLE, TF_STATE_REGION"
+          if [[ -z "${{ secrets.TF_STATE_BUCKET }}" || -z "${{ secrets.TF_STATE_REGION }}" ]]; then
+            echo "Missing one or more required backend secrets: TF_STATE_BUCKET, TF_STATE_REGION"
             exit 1
           fi
 
@@ -75,7 +75,7 @@ jobs:
             -backend-config="key=ghostcache/elk/terraform.tfstate" \
             -backend-config="region=${{ secrets.TF_STATE_REGION }}" \
             -backend-config="encrypt=true" \
-            -backend-config="dynamodb_table=${{ secrets.TF_STATE_LOCK_TABLE }}"
+            -backend-config="use_lockfile=true"
 
       - name: Terraform Teardown Apply
         run: terraform apply -auto-approve

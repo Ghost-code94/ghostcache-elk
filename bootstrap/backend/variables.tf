@@ -32,12 +32,6 @@ variable "state_bucket_name" {
   default     = ""
 }
 
-variable "lock_table_name" {
-  description = "Optional DynamoDB table name for Terraform state locking. Defaults to an account-derived name."
-  type        = string
-  default     = ""
-}
-
 variable "tags" {
   description = "Additional tags applied to backend resources."
   type        = map(string)
