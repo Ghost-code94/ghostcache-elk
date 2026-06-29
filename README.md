@@ -128,8 +128,9 @@ parameter names are:
 - `/${name_prefix}/${environment}/elk/KIBANA_URL`
 
 When the ELK runtime gate is enabled from GitHub Actions, the workflow also
-expects REDIS to have published the current ingest CIDR allowlist at:
+expects SSM parameters to hold the current Kibana and ingest CIDR allowlists:
 
+- `/${name_prefix}/${environment}/elk/KIBANA_ALLOWED_CIDRS`
 - `/${name_prefix}/${environment}/elk/INGEST_ALLOWED_CIDRS`
 
 ## Sending a test event

@@ -58,23 +58,28 @@ jobs:
           echo "TF_VAR_enable_runtime_gate=${{ github.event.inputs.enable_runtime_gate }}" >> "$GITHUB_ENV"
 
           if [[ "${{ github.event.inputs.enable_runtime_gate }}" == "true" ]]; then
-            if [[ -z "${{ secrets.TF_VAR_kibana_allowed_cidrs }}" ]]; then
-              echo "TF_VAR_kibana_allowed_cidrs secret is required when enable_runtime_gate=true"
-              exit 1
-            fi
-
+            kibana_allowed_cidrs_parameter="/${{ secrets.TF_VAR_name_prefix }}/${{ secrets.TF_VAR_environment }}/elk/KIBANA_ALLOWED_CIDRS"
             ingest_allowed_cidrs_parameter="/${{ secrets.TF_VAR_name_prefix }}/${{ secrets.TF_VAR_environment }}/elk/INGEST_ALLOWED_CIDRS"
+            kibana_allowed_cidrs="$(aws ssm get-parameter \
+              --name "$kibana_allowed_cidrs_parameter" \
+              --query 'Parameter.Value' \
+              --output text)"
             ingest_allowed_cidrs="$(aws ssm get-parameter \
               --name "$ingest_allowed_cidrs_parameter" \
               --query 'Parameter.Value' \
               --output text)"
+
+            if [[ -z "$kibana_allowed_cidrs" || "$kibana_allowed_cidrs" == "[]" ]]; then
+              echo "ELK Kibana CIDR parameter $kibana_allowed_cidrs_parameter is empty. Populate it in SSM before enabling the ELK runtime gate."
+              exit 1
+            fi
 
             if [[ -z "$ingest_allowed_cidrs" || "$ingest_allowed_cidrs" == "[]" ]]; then
               echo "ELK ingest CIDR parameter $ingest_allowed_cidrs_parameter is empty. Apply REDIS runtime first so it can publish the NAT /32."
               exit 1
             fi
 
-            echo "TF_VAR_kibana_allowed_cidrs=${{ secrets.TF_VAR_kibana_allowed_cidrs }}" >> "$GITHUB_ENV"
+            echo "TF_VAR_kibana_allowed_cidrs=$kibana_allowed_cidrs" >> "$GITHUB_ENV"
             echo "TF_VAR_ingest_allowed_cidrs=$ingest_allowed_cidrs" >> "$GITHUB_ENV"
           else
             echo "TF_VAR_kibana_allowed_cidrs=[]" >> "$GITHUB_ENV"
