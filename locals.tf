@@ -23,6 +23,9 @@ locals {
     PRIVATE_SUBNET_IDS = "/${var.redis_network_name_prefix}/${var.redis_network_environment}/runtime/network/PRIVATE_SUBNET_IDS"
     PUBLIC_SUBNET_IDS  = "/${var.redis_network_name_prefix}/${var.redis_network_environment}/runtime/network/PUBLIC_SUBNET_IDS"
   }
+  redis_metrics_parameter_names = {
+    GHOSTCACHE_API_PROMETHEUS_TARGET = "/${var.redis_network_name_prefix}/${var.redis_network_environment}/runtime/metrics/GHOSTCACHE_API_PROMETHEUS_TARGET"
+  }
 
   common_tags = merge(
     {
@@ -53,7 +56,7 @@ locals {
   })
   nginx_content = file("${path.module}/templates/nginx.conf")
   prometheus_content = templatefile("${path.module}/templates/prometheus.yml.tftpl", {
-    additional_scrape_targets = var.prometheus_additional_scrape_targets
+    additional_scrape_targets = local.effective_prometheus_additional_scrape_targets
   })
   grafana_datasources_content = file("${path.module}/templates/grafana-datasources.yml")
 
@@ -70,4 +73,8 @@ locals {
   resolved_public_subnet_ids  = local.use_existing_network ? local.existing_public_subnet_ids : local.dedicated_public_subnet_ids
   resolved_vpc_cidr           = local.use_existing_network ? local.existing_vpc_cidr : var.vpc_cidr
   resolved_host_subnet_id     = local.use_existing_network ? try(local.existing_public_subnet_ids[0], null) : try(local.dedicated_private_subnet_ids[0], null)
+  effective_prometheus_additional_scrape_targets = distinct(compact(concat(
+    var.prometheus_additional_scrape_targets,
+    local.use_existing_network ? [try(data.aws_ssm_parameter.redis_metrics["GHOSTCACHE_API_PROMETHEUS_TARGET"].value, "")] : []
+  )))
 }

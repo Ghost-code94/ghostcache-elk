@@ -1,11 +1,12 @@
 locals {
   elk_ssm_parameter_values = {
-    INGEST_URL       = local.ingest_url
-    INGEST_USERNAME  = local.default_ingest_user
-    KIBANA_URL       = local.kibana_url
-    KIBANA_USERNAME  = local.default_kibana_user
-    GRAFANA_URL      = local.grafana_url
-    GRAFANA_USERNAME = local.default_grafana_user
+    INGEST_URL             = local.ingest_url
+    INGEST_USERNAME        = local.default_ingest_user
+    KIBANA_URL             = local.kibana_url
+    KIBANA_USERNAME        = local.default_kibana_user
+    GRAFANA_URL            = local.grafana_url
+    GRAFANA_USERNAME       = local.default_grafana_user
+    HOST_SECURITY_GROUP_ID = local.elk_runtime_enabled ? aws_security_group.host[0].id : local.default_placeholder_password
   }
 
   elk_ssm_secure_parameter_values = {

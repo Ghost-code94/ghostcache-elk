@@ -4,6 +4,12 @@ data "aws_ssm_parameter" "redis_network" {
   name = each.value
 }
 
+data "aws_ssm_parameter" "redis_metrics" {
+  for_each = local.use_existing_network ? local.redis_metrics_parameter_names : {}
+
+  name = each.value
+}
+
 data "aws_vpc" "existing" {
   count = local.use_existing_network ? 1 : 0
   id    = data.aws_ssm_parameter.redis_network["VPC_ID"].value
