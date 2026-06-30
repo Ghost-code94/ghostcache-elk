@@ -57,9 +57,17 @@ locals {
   })
   grafana_datasources_content = file("${path.module}/templates/grafana-datasources.yml")
 
-  resolved_vpc_id             = local.use_existing_network ? data.aws_ssm_parameter.redis_network["VPC_ID"].value : aws_vpc.this[0].id
-  resolved_private_subnet_ids = local.use_existing_network ? split(",", data.aws_ssm_parameter.redis_network["PRIVATE_SUBNET_IDS"].value) : aws_subnet.private[*].id
-  resolved_public_subnet_ids  = local.use_existing_network ? split(",", data.aws_ssm_parameter.redis_network["PUBLIC_SUBNET_IDS"].value) : aws_subnet.public[*].id
-  resolved_vpc_cidr           = local.use_existing_network ? data.aws_vpc.existing[0].cidr_block : var.vpc_cidr
-  resolved_host_subnet_id     = local.use_existing_network ? local.resolved_public_subnet_ids[0] : local.resolved_private_subnet_ids[0]
+  dedicated_vpc_id             = try(aws_vpc.this[0].id, null)
+  dedicated_private_subnet_ids = aws_subnet.private[*].id
+  dedicated_public_subnet_ids  = aws_subnet.public[*].id
+  existing_vpc_id              = try(data.aws_ssm_parameter.redis_network["VPC_ID"].value, null)
+  existing_private_subnet_ids  = try(split(",", data.aws_ssm_parameter.redis_network["PRIVATE_SUBNET_IDS"].value), [])
+  existing_public_subnet_ids   = try(split(",", data.aws_ssm_parameter.redis_network["PUBLIC_SUBNET_IDS"].value), [])
+  existing_vpc_cidr            = try(data.aws_vpc.existing[0].cidr_block, null)
+
+  resolved_vpc_id             = local.use_existing_network ? local.existing_vpc_id : local.dedicated_vpc_id
+  resolved_private_subnet_ids = local.use_existing_network ? local.existing_private_subnet_ids : local.dedicated_private_subnet_ids
+  resolved_public_subnet_ids  = local.use_existing_network ? local.existing_public_subnet_ids : local.dedicated_public_subnet_ids
+  resolved_vpc_cidr           = local.use_existing_network ? local.existing_vpc_cidr : var.vpc_cidr
+  resolved_host_subnet_id     = local.use_existing_network ? try(local.existing_public_subnet_ids[0], null) : try(local.dedicated_private_subnet_ids[0], null)
 }
