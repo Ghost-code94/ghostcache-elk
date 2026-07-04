@@ -192,6 +192,15 @@ account plan. Prefer a separate ingestion credential and data stream for edge
 logs. Never include cookies, authorization headers, runtime-gate secrets, or
 request bodies.
 
+## Dashboard provisioning
+
+Grafana and Kibana dashboards are provisioned automatically from Terraform-managed assets. Terraform uploads the dashboard artifacts under the dedicated dashboard assets S3 bucket, the EC2 bootstrap syncs them into `/opt/ghostcache-elk/config`, and Docker Compose mounts them into Prometheus, Grafana, and the Kibana dashboard importer.
+
+- Grafana dashboards are file-provisioned from `/opt/ghostcache-elk/config/grafana/dashboards`.
+- Prometheus recording and alerting rules are mounted from `/opt/ghostcache-elk/config/prometheus/rules`.
+- Kibana saved objects are imported by the `kibana-dashboards` Compose service using `overwrite=true`.
+- A `ghostcache-elk-dashboard-provision.timer` systemd timer periodically syncs updated dashboard assets from S3 and reprovisions only when files change.
+
 ## Operations
 
 Connect with SSM:

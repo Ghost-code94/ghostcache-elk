@@ -1,0 +1,39 @@
+groups:
+  - name: ghostcache-api
+    interval: 30s
+    rules:
+      - record: ghostcache:api:http_requests:rate1m
+        expr: sum(rate(ktor_http_server_requests_seconds_count{job="ghostcache-api",route!="/metrics"}[1m]))
+
+      - record: ghostcache:api:http_errors_5xx:rate5m
+        expr: sum(rate(ktor_http_server_requests_seconds_count{job="ghostcache-api",status=~"5.."}[5m]))
+
+      - record: ghostcache:api:http_latency_seconds:avg5m
+        expr: sum(rate(ktor_http_server_requests_seconds_sum{job="ghostcache-api",route!="/metrics"}[5m])) / sum(rate(ktor_http_server_requests_seconds_count{job="ghostcache-api",route!="/metrics"}[5m]))
+
+      - alert: GhostcacheAPIDown
+        expr: up{job="ghostcache-api"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: Ghostcache API metrics endpoint is down
+          description: Prometheus cannot scrape the Ghostcache API metrics endpoint.
+
+      - alert: GhostcacheAPIHigh5xxRate
+        expr: ghostcache:api:http_errors_5xx:rate5m > 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: Ghostcache API is returning 5xx responses
+          description: The API has returned at least one 5xx response per second over the last 5 minutes.
+
+      - alert: GhostcacheAPIHighAverageLatency
+        expr: ghostcache:api:http_latency_seconds:avg5m > 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: Ghostcache API average latency is high
+          description: Average API request latency has exceeded 1 second for 5 minutes.

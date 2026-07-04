@@ -39,6 +39,25 @@ locals {
 
   snapshot_bucket_name = var.snapshot_bucket_name != "" ? var.snapshot_bucket_name : "${local.stack_name}-snapshots-${data.aws_caller_identity.current.account_id}"
 
+  dashboard_assets_bucket_name = "${substr(local.stack_name, 0, 42)}-assets-${data.aws_caller_identity.current.account_id}"
+  dashboard_assets_prefix      = "dashboard-assets"
+  dashboard_asset_files = {
+    "prometheus/rules/ghostcache.yml"                  = "${path.module}/templates/prometheus-rules.yml"
+    "grafana/provisioning/dashboards/dashboards.yml"   = "${path.module}/templates/grafana/provisioning/dashboards/dashboards.yml"
+    "grafana/dashboards/ghostcache-api-overview.json"  = "${path.module}/templates/grafana/dashboards/ghostcache-api-overview.json"
+    "grafana/dashboards/ghostcache-logs-overview.json" = "${path.module}/templates/grafana/dashboards/ghostcache-logs-overview.json"
+    "kibana/create-dashboards.sh"                      = "${path.module}/templates/kibana/create-dashboards.sh"
+    "kibana/ghostcache-dashboards.ndjson"              = "${path.module}/templates/kibana/ghostcache-dashboards.ndjson"
+  }
+  dashboard_asset_content_types = {
+    "prometheus/rules/ghostcache.yml"                  = "application/x-yaml"
+    "grafana/provisioning/dashboards/dashboards.yml"   = "application/x-yaml"
+    "grafana/dashboards/ghostcache-api-overview.json"  = "application/json"
+    "grafana/dashboards/ghostcache-logs-overview.json" = "application/json"
+    "kibana/create-dashboards.sh"                      = "text/x-shellscript"
+    "kibana/ghostcache-dashboards.ndjson"              = "application/x-ndjson"
+  }
+
   kibana_url  = local.elk_runtime_enabled ? "${local.public_scheme}://${var.hostname != "" ? var.hostname : aws_lb.this[0].dns_name}" : local.default_kibana_url
   grafana_url = local.elk_runtime_enabled ? "${local.public_scheme}://${var.hostname != "" ? var.hostname : aws_lb.this[0].dns_name}/grafana/" : local.default_grafana_url
   ingest_url  = local.elk_runtime_enabled ? "${local.public_scheme}://${var.hostname != "" ? var.hostname : aws_lb.this[0].dns_name}/ingest" : local.default_ingest_url

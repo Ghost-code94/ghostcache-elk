@@ -53,6 +53,23 @@ data "aws_iam_policy_document" "host" {
     ]
     resources = ["${aws_s3_bucket.snapshots[0].arn}/*"]
   }
+
+  statement {
+    sid = "ReadDashboardAssetBucket"
+    actions = [
+      "s3:ListBucket",
+      "s3:GetBucketLocation"
+    ]
+    resources = [aws_s3_bucket.dashboard_assets[0].arn]
+  }
+
+  statement {
+    sid = "ReadDashboardAssetObjects"
+    actions = [
+      "s3:GetObject"
+    ]
+    resources = ["${aws_s3_bucket.dashboard_assets[0].arn}/*"]
+  }
 }
 
 resource "aws_iam_role_policy" "host" {

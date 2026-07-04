@@ -16,6 +16,10 @@ fi
 
 mkdir -p \
   /opt/ghostcache-elk/config \
+  /opt/ghostcache-elk/config/prometheus/rules \
+  /opt/ghostcache-elk/config/grafana/provisioning/dashboards \
+  /opt/ghostcache-elk/config/grafana/dashboards \
+  /opt/ghostcache-elk/config/kibana \
   /opt/ghostcache-elk/data/elasticsearch \
   /opt/ghostcache-elk/data/prometheus \
   /opt/ghostcache-elk/data/grafana
@@ -36,6 +40,41 @@ echo '${logstash_content_base64}' | base64 -d >/opt/ghostcache-elk/config/logsta
 echo '${nginx_content_base64}' | base64 -d >/opt/ghostcache-elk/config/nginx.conf
 echo '${prometheus_content_base64}' | base64 -d >/opt/ghostcache-elk/config/prometheus.yml
 echo '${grafana_datasources_base64}' | base64 -d >/opt/ghostcache-elk/config/grafana-datasources.yml
+
+cat >/usr/local/bin/ghostcache-elk-sync-dashboard-assets.sh <<'SCRIPT'
+#!/usr/bin/env bash
+set -euo pipefail
+
+source_uri="s3://${dashboard_assets_bucket}/${dashboard_assets_prefix}/"
+destination="/opt/ghostcache-elk/config/"
+
+mkdir -p "$destination"
+aws s3 sync "$source_uri" "$destination" --exact-timestamps --delete
+
+if [[ -f /opt/ghostcache-elk/config/kibana/create-dashboards.sh ]]; then
+  chmod 0755 /opt/ghostcache-elk/config/kibana/create-dashboards.sh
+fi
+SCRIPT
+chmod 0755 /usr/local/bin/ghostcache-elk-sync-dashboard-assets.sh
+
+cat >/usr/local/bin/ghostcache-elk-provision-dashboards.sh <<'SCRIPT'
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd /opt/ghostcache-elk
+sync_output="$(/usr/local/bin/ghostcache-elk-sync-dashboard-assets.sh 2>&1)"
+
+if [[ -z "$sync_output" ]]; then
+  echo "Dashboard assets already current"
+  exit 0
+fi
+
+printf '%s\n' "$sync_output"
+/usr/bin/docker compose up -d prometheus grafana
+/usr/bin/docker compose restart prometheus grafana
+/usr/bin/docker compose up -d --force-recreate kibana-dashboards
+SCRIPT
+chmod 0755 /usr/local/bin/ghostcache-elk-provision-dashboards.sh
 
 SECRET_JSON=""
 for attempt in $(seq 1 30); do
@@ -77,6 +116,19 @@ printf '%s:%s\n' \
   >/opt/ghostcache-elk/config/ingest.htpasswd
 chmod 0644 /opt/ghostcache-elk/config/ingest.htpasswd
 
+for attempt in $(seq 1 10); do
+  if /usr/local/bin/ghostcache-elk-sync-dashboard-assets.sh; then
+    break
+  fi
+
+  if [[ "$attempt" == "10" ]]; then
+    echo "Unable to sync dashboard assets from S3 after $attempt attempts" >&2
+    exit 1
+  fi
+
+  sleep 10
+done
+
 cat >/etc/systemd/system/ghostcache-elk.service <<'UNIT'
 [Unit]
 Description=Ghostcache ELK Stack
@@ -98,5 +150,32 @@ RestartSec=30
 WantedBy=multi-user.target
 UNIT
 
+cat >/etc/systemd/system/ghostcache-elk-dashboard-provision.service <<'UNIT'
+[Unit]
+Description=Provision Ghostcache ELK dashboards from Terraform-managed assets
+Requires=docker.service
+After=ghostcache-elk.service
+Wants=ghostcache-elk.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/ghostcache-elk
+ExecStart=/usr/local/bin/ghostcache-elk-provision-dashboards.sh
+UNIT
+
+cat >/etc/systemd/system/ghostcache-elk-dashboard-provision.timer <<'UNIT'
+[Unit]
+Description=Refresh Ghostcache ELK dashboard assets
+
+[Timer]
+OnBootSec=10min
+OnUnitActiveSec=10min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+UNIT
+
 systemctl daemon-reload
 systemctl enable --now ghostcache-elk.service
+systemctl enable --now ghostcache-elk-dashboard-provision.timer
