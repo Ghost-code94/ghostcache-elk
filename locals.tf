@@ -42,20 +42,20 @@ locals {
   dashboard_assets_bucket_name = "${substr(local.stack_name, 0, 42)}-assets-${data.aws_caller_identity.current.account_id}"
   dashboard_assets_prefix      = "dashboard-assets"
   dashboard_asset_files = {
-    "prometheus/rules/ghostcache.yml"                  = "${path.module}/templates/prometheus-rules.yml"
-    "grafana/provisioning/dashboards/dashboards.yml"   = "${path.module}/templates/grafana/provisioning/dashboards/dashboards.yml"
-    "grafana/dashboards/ghostcache-api-overview.json"  = "${path.module}/templates/grafana/dashboards/ghostcache-api-overview.json"
-    "grafana/dashboards/ghostcache-logs-overview.json" = "${path.module}/templates/grafana/dashboards/ghostcache-logs-overview.json"
-    "kibana/create-dashboards.sh"                      = "${path.module}/templates/kibana/create-dashboards.sh"
-    "kibana/ghostcache-dashboards.ndjson"              = "${path.module}/templates/kibana/ghostcache-dashboards.ndjson"
+    "config/prometheus/rules/ghostcache.yml"                  = "${path.module}/templates/prometheus-rules.yml"
+    "config/grafana/provisioning/dashboards/dashboards.yml"   = "${path.module}/templates/grafana/provisioning/dashboards/dashboards.yml"
+    "config/grafana/dashboards/ghostcache-api-overview.json"  = "${path.module}/templates/grafana/dashboards/ghostcache-api-overview.json"
+    "config/grafana/dashboards/ghostcache-logs-overview.json" = "${path.module}/templates/grafana/dashboards/ghostcache-logs-overview.json"
+    "config/kibana/create-dashboards.sh"                      = "${path.module}/templates/kibana/create-dashboards.sh"
+    "config/kibana/ghostcache-dashboards.ndjson"              = "${path.module}/templates/kibana/ghostcache-dashboards.ndjson"
   }
   dashboard_asset_content_types = {
-    "prometheus/rules/ghostcache.yml"                  = "application/x-yaml"
-    "grafana/provisioning/dashboards/dashboards.yml"   = "application/x-yaml"
-    "grafana/dashboards/ghostcache-api-overview.json"  = "application/json"
-    "grafana/dashboards/ghostcache-logs-overview.json" = "application/json"
-    "kibana/create-dashboards.sh"                      = "text/x-shellscript"
-    "kibana/ghostcache-dashboards.ndjson"              = "application/x-ndjson"
+    "config/prometheus/rules/ghostcache.yml"                  = "application/x-yaml"
+    "config/grafana/provisioning/dashboards/dashboards.yml"   = "application/x-yaml"
+    "config/grafana/dashboards/ghostcache-api-overview.json"  = "application/json"
+    "config/grafana/dashboards/ghostcache-logs-overview.json" = "application/json"
+    "config/kibana/create-dashboards.sh"                      = "text/x-shellscript"
+    "config/kibana/ghostcache-dashboards.ndjson"              = "application/x-ndjson"
   }
 
   kibana_url  = local.elk_runtime_enabled ? "${local.public_scheme}://${var.hostname != "" ? var.hostname : aws_lb.this[0].dns_name}" : local.default_kibana_url
@@ -78,6 +78,20 @@ locals {
     additional_scrape_targets = local.effective_prometheus_additional_scrape_targets
   })
   grafana_datasources_content = file("${path.module}/templates/grafana-datasources.yml")
+  runtime_asset_contents = {
+    "docker-compose.yml"             = local.compose_content
+    "config/logstash.conf"           = local.logstash_pipeline_content
+    "config/nginx.conf"              = local.nginx_content
+    "config/prometheus.yml"          = local.prometheus_content
+    "config/grafana-datasources.yml" = local.grafana_datasources_content
+  }
+  runtime_asset_content_types = {
+    "docker-compose.yml"             = "application/x-yaml"
+    "config/logstash.conf"           = "text/plain"
+    "config/nginx.conf"              = "text/plain"
+    "config/prometheus.yml"          = "application/x-yaml"
+    "config/grafana-datasources.yml" = "application/x-yaml"
+  }
 
   dedicated_vpc_id             = try(aws_vpc.this[0].id, null)
   dedicated_private_subnet_ids = aws_subnet.private[*].id

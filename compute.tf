@@ -30,15 +30,10 @@ resource "aws_instance" "elk" {
 
   user_data_replace_on_change = true
   user_data = templatefile("${path.module}/templates/user-data.sh.tftpl", {
-    aws_region                 = var.aws_region
-    credentials_secret_arn     = aws_secretsmanager_secret.credentials[0].arn
-    compose_content_base64     = base64encode(local.compose_content)
-    logstash_content_base64    = base64encode(local.logstash_pipeline_content)
-    nginx_content_base64       = base64encode(local.nginx_content)
-    prometheus_content_base64  = base64encode(local.prometheus_content)
-    grafana_datasources_base64 = base64encode(local.grafana_datasources_content)
-    dashboard_assets_bucket    = aws_s3_bucket.dashboard_assets[0].bucket
-    dashboard_assets_prefix    = local.dashboard_assets_prefix
+    aws_region              = var.aws_region
+    credentials_secret_arn  = aws_secretsmanager_secret.credentials[0].arn
+    dashboard_assets_bucket = aws_s3_bucket.dashboard_assets[0].bucket
+    dashboard_assets_prefix = local.dashboard_assets_prefix
   })
 
   root_block_device {
@@ -69,6 +64,7 @@ resource "aws_instance" "elk" {
     aws_secretsmanager_secret_version.credentials,
     aws_iam_role_policy.host,
     aws_iam_role_policy_attachment.ssm,
-    aws_s3_object.dashboard_assets
+    aws_s3_object.dashboard_assets,
+    aws_s3_object.runtime_assets
   ]
 }

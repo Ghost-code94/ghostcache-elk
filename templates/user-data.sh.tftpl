@@ -35,21 +35,18 @@ fs.file-max=65536
 SYSCTL
 sysctl --system
 
-echo '${compose_content_base64}' | base64 -d >/opt/ghostcache-elk/docker-compose.yml
-echo '${logstash_content_base64}' | base64 -d >/opt/ghostcache-elk/config/logstash.conf
-echo '${nginx_content_base64}' | base64 -d >/opt/ghostcache-elk/config/nginx.conf
-echo '${prometheus_content_base64}' | base64 -d >/opt/ghostcache-elk/config/prometheus.yml
-echo '${grafana_datasources_base64}' | base64 -d >/opt/ghostcache-elk/config/grafana-datasources.yml
-
 cat >/usr/local/bin/ghostcache-elk-sync-dashboard-assets.sh <<'SCRIPT'
 #!/usr/bin/env bash
 set -euo pipefail
 
-source_uri="s3://${dashboard_assets_bucket}/${dashboard_assets_prefix}/"
-destination="/opt/ghostcache-elk/config/"
+assets_uri="s3://${dashboard_assets_bucket}/${dashboard_assets_prefix}"
+config_source_uri="$assets_uri/config/"
+config_destination="/opt/ghostcache-elk/config/"
+compose_destination="/opt/ghostcache-elk/"
 
-mkdir -p "$destination"
-aws s3 sync "$source_uri" "$destination" --exact-timestamps --delete
+mkdir -p /opt/ghostcache-elk "$config_destination"
+aws s3 sync "$assets_uri/" "$compose_destination" --exact-timestamps --exclude '*' --include 'docker-compose.yml'
+aws s3 sync "$config_source_uri" "$config_destination" --exact-timestamps --delete --exclude 'ingest.htpasswd'
 
 if [[ -f /opt/ghostcache-elk/config/kibana/create-dashboards.sh ]]; then
   chmod 0755 /opt/ghostcache-elk/config/kibana/create-dashboards.sh

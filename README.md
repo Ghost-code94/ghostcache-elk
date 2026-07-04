@@ -194,7 +194,7 @@ request bodies.
 
 ## Dashboard provisioning
 
-Grafana and Kibana dashboards are provisioned automatically from Terraform-managed assets. Terraform uploads the dashboard artifacts under the dedicated dashboard assets S3 bucket, the EC2 bootstrap syncs them into `/opt/ghostcache-elk/config`, and Docker Compose mounts them into Prometheus, Grafana, and the Kibana dashboard importer.
+Grafana and Kibana dashboards are provisioned automatically from Terraform-managed assets. Terraform uploads the runtime config and dashboard artifacts under the dedicated dashboard assets S3 bucket, the EC2 bootstrap syncs them into `/opt/ghostcache-elk`, and Docker Compose mounts them into Prometheus, Grafana, and the Kibana dashboard importer. This keeps EC2 `user_data` below the AWS 16 KB limit.
 
 - Grafana dashboards are file-provisioned from `/opt/ghostcache-elk/config/grafana/dashboards`.
 - Prometheus recording and alerting rules are mounted from `/opt/ghostcache-elk/config/prometheus/rules`.

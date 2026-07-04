@@ -113,3 +113,19 @@ resource "aws_s3_object" "dashboard_assets" {
     aws_s3_bucket_server_side_encryption_configuration.dashboard_assets
   ]
 }
+
+resource "aws_s3_object" "runtime_assets" {
+  for_each = local.elk_runtime_enabled ? local.runtime_asset_contents : {}
+
+  bucket                 = aws_s3_bucket.dashboard_assets[0].id
+  key                    = "${local.dashboard_assets_prefix}/${each.key}"
+  content                = each.value
+  source_hash            = sha256(each.value)
+  content_type           = lookup(local.runtime_asset_content_types, each.key, "application/octet-stream")
+  server_side_encryption = "AES256"
+
+  depends_on = [
+    aws_s3_bucket_public_access_block.dashboard_assets,
+    aws_s3_bucket_server_side_encryption_configuration.dashboard_assets
+  ]
+}
