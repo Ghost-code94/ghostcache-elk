@@ -138,6 +138,26 @@ parameter names are:
 - `/${name_prefix}/${environment}/elk/INGEST_USERNAME`
 - `/${name_prefix}/${environment}/elk/INGEST_PASSWORD`
 - `/${name_prefix}/${environment}/elk/KIBANA_URL`
+- `/${name_prefix}/${environment}/elk/GRAFANA_URL`
+- `/${name_prefix}/${environment}/elk/GRAFANA_USERNAME`
+- `/${name_prefix}/${environment}/elk/GRAFANA_PASSWORD`
+
+Alertmanager reads Slack webhook URLs from SecureString SSM parameters during
+host bootstrap. Create these parameters before applying or restarting the
+runtime host:
+
+- `/${name_prefix}/${environment}/elk/ALERTMANAGER_SLACK_WARNING_WEBHOOK_URL`
+- `/${name_prefix}/${environment}/elk/ALERTMANAGER_SLACK_CRITICAL_WEBHOOK_URL`
+
+Example:
+
+```bash
+aws ssm put-parameter \
+  --name "/ghostcache/production/elk/ALERTMANAGER_SLACK_WARNING_WEBHOOK_URL" \
+  --type SecureString \
+  --value "REPLACE_WITH_SLACK_WEBHOOK_URL" \
+  --overwrite
+```
 
 When the ELK runtime gate is enabled from GitHub Actions, the workflow also
 expects SSM parameters to hold the current Kibana and ingest CIDR allowlists:
@@ -198,6 +218,7 @@ Grafana and Kibana dashboards are provisioned automatically from Terraform-manag
 
 - Grafana dashboards are file-provisioned from `/opt/ghostcache-elk/config/grafana/dashboards`.
 - Prometheus recording and alerting rules are mounted from `/opt/ghostcache-elk/config/prometheus/rules`.
+- Alertmanager routes Prometheus alerts to Slack using webhook URLs read from SecureString SSM parameters.
 - Kibana saved objects are imported by the `kibana-dashboards` Compose service using `overwrite=true`.
 - A `ghostcache-elk-dashboard-provision.timer` systemd timer periodically syncs updated dashboard assets from S3 and reprovisions only when files change.
 

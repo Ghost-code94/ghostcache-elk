@@ -37,6 +37,10 @@ output "ssm_parameter_names" {
   description = "SSM parameter names exported for downstream stacks such as REDIS."
   value = merge(
     local.elk_ssm_parameter_names,
-    local.elk_ssm_secure_parameter_names
+    local.elk_ssm_secure_parameter_names,
+    {
+      ALERTMANAGER_SLACK_WARNING_WEBHOOK_URL  = local.alertmanager_slack_warning_webhook_ssm_parameter_name
+      ALERTMANAGER_SLACK_CRITICAL_WEBHOOK_URL = local.alertmanager_slack_critical_webhook_ssm_parameter_name
+    }
   )
 }

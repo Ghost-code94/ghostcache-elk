@@ -4,20 +4,22 @@ data "aws_availability_zones" "available" {
 }
 
 locals {
-  stack_name                      = "${var.name_prefix}-${var.environment}-elk"
-  elk_runtime_enabled             = var.enable_runtime_gate
-  use_existing_network            = local.elk_runtime_enabled && var.use_redis_network_from_ssm
-  create_dedicated_network        = local.elk_runtime_enabled && !var.use_redis_network_from_ssm
-  tls_enabled                     = var.certificate_arn != ""
-  public_scheme                   = local.tls_enabled ? "https" : "http"
-  default_kibana_url              = "http://localhost:5601"
-  default_grafana_url             = "http://localhost:3000/grafana/"
-  default_ingest_url              = "http://localhost:8080/ingest"
-  default_ingest_user             = "log_ingest"
-  default_kibana_user             = "elastic"
-  default_grafana_user            = "admin"
-  default_placeholder_password    = "disabled-until-runtime-enabled"
-  effective_grafana_allowed_cidrs = length(var.grafana_allowed_cidrs) > 0 ? var.grafana_allowed_cidrs : var.kibana_allowed_cidrs
+  stack_name                                             = "${var.name_prefix}-${var.environment}-elk"
+  elk_runtime_enabled                                    = var.enable_runtime_gate
+  use_existing_network                                   = local.elk_runtime_enabled && var.use_redis_network_from_ssm
+  create_dedicated_network                               = local.elk_runtime_enabled && !var.use_redis_network_from_ssm
+  tls_enabled                                            = var.certificate_arn != ""
+  public_scheme                                          = local.tls_enabled ? "https" : "http"
+  default_kibana_url                                     = "http://localhost:5601"
+  default_grafana_url                                    = "http://localhost:3000/grafana/"
+  default_ingest_url                                     = "http://localhost:8080/ingest"
+  default_ingest_user                                    = "log_ingest"
+  default_kibana_user                                    = "elastic"
+  default_grafana_user                                   = "admin"
+  default_placeholder_password                           = "disabled-until-runtime-enabled"
+  alertmanager_slack_warning_webhook_ssm_parameter_name  = var.alertmanager_slack_warning_webhook_ssm_parameter_name != "" ? var.alertmanager_slack_warning_webhook_ssm_parameter_name : "/${var.name_prefix}/${var.environment}/elk/ALERTMANAGER_SLACK_WARNING_WEBHOOK_URL"
+  alertmanager_slack_critical_webhook_ssm_parameter_name = var.alertmanager_slack_critical_webhook_ssm_parameter_name != "" ? var.alertmanager_slack_critical_webhook_ssm_parameter_name : "/${var.name_prefix}/${var.environment}/elk/ALERTMANAGER_SLACK_CRITICAL_WEBHOOK_URL"
+  effective_grafana_allowed_cidrs                        = length(var.grafana_allowed_cidrs) > 0 ? var.grafana_allowed_cidrs : var.kibana_allowed_cidrs
   redis_network_parameter_names = {
     VPC_ID             = "/${var.redis_network_name_prefix}/${var.redis_network_environment}/runtime/network/VPC_ID"
     PRIVATE_SUBNET_IDS = "/${var.redis_network_name_prefix}/${var.redis_network_environment}/runtime/network/PRIVATE_SUBNET_IDS"
@@ -42,6 +44,7 @@ locals {
   dashboard_assets_bucket_name = "${substr(local.stack_name, 0, 42)}-assets-${data.aws_caller_identity.current.account_id}"
   dashboard_assets_prefix      = "dashboard-assets"
   dashboard_asset_files = {
+    "config/alertmanager.yml"                                         = "${path.module}/templates/alertmanager.yml"
     "config/prometheus/rules/ghostcache.yml"                          = "${path.module}/templates/prometheus-rules.yml"
     "config/grafana/provisioning/dashboards/dashboards.yml"           = "${path.module}/templates/grafana/provisioning/dashboards/dashboards.yml"
     "config/grafana/dashboards/ghostcache-api-golden-signals.json"    = "${path.module}/templates/grafana/dashboards/ghostcache-api-golden-signals.json"
@@ -55,6 +58,7 @@ locals {
     "config/kibana/ghostcache-dashboards.ndjson"                      = "${path.module}/templates/kibana/ghostcache-dashboards.ndjson"
   }
   dashboard_asset_content_types = {
+    "config/alertmanager.yml"                                         = "application/x-yaml"
     "config/prometheus/rules/ghostcache.yml"                          = "application/x-yaml"
     "config/grafana/provisioning/dashboards/dashboards.yml"           = "application/x-yaml"
     "config/grafana/dashboards/ghostcache-api-golden-signals.json"    = "application/json"
@@ -74,6 +78,7 @@ locals {
 
   compose_content = templatefile("${path.module}/templates/docker-compose.yml.tftpl", {
     elastic_stack_version     = var.elastic_stack_version
+    alertmanager_version      = var.alertmanager_version
     elastic_java_heap         = var.elastic_java_heap
     logstash_java_heap        = var.logstash_java_heap
     snapshot_bucket_name      = local.snapshot_bucket_name

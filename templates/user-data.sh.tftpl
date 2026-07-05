@@ -20,14 +20,18 @@ mkdir -p \
   /opt/ghostcache-elk/config/grafana/provisioning/dashboards \
   /opt/ghostcache-elk/config/grafana/dashboards \
   /opt/ghostcache-elk/config/kibana \
+  /opt/ghostcache-elk/secrets/alertmanager \
   /opt/ghostcache-elk/data/elasticsearch \
   /opt/ghostcache-elk/data/prometheus \
+  /opt/ghostcache-elk/data/alertmanager \
   /opt/ghostcache-elk/data/grafana
 
 chown -R 1000:1000 /opt/ghostcache-elk/data/elasticsearch
 chown -R 65534:65534 /opt/ghostcache-elk/data/prometheus
+chown -R 65534:65534 /opt/ghostcache-elk/data/alertmanager /opt/ghostcache-elk/secrets/alertmanager
 chown -R 472:472 /opt/ghostcache-elk/data/grafana
 chmod 0750 /opt/ghostcache-elk
+chmod 0750 /opt/ghostcache-elk/secrets/alertmanager
 
 cat >/etc/sysctl.d/99-elasticsearch.conf <<'SYSCTL'
 vm.max_map_count=262144
@@ -67,8 +71,8 @@ if [[ -z "$sync_output" ]]; then
 fi
 
 printf '%s\n' "$sync_output"
-/usr/bin/docker compose up -d prometheus grafana
-/usr/bin/docker compose restart prometheus grafana
+/usr/bin/docker compose up -d alertmanager prometheus grafana
+/usr/bin/docker compose restart alertmanager prometheus grafana
 /usr/bin/docker compose up -d --force-recreate kibana-dashboards
 SCRIPT
 chmod 0755 /usr/local/bin/ghostcache-elk-provision-dashboards.sh
@@ -96,6 +100,18 @@ KIBANA_SECURITY_KEY="$(jq -r '.kibana_security_key' <<<"$SECRET_JSON")"
 KIBANA_SAVED_OBJECTS_KEY="$(jq -r '.kibana_saved_objects_key' <<<"$SECRET_JSON")"
 KIBANA_REPORTING_KEY="$(jq -r '.kibana_reporting_key' <<<"$SECRET_JSON")"
 
+get_secure_parameter() {
+  aws ssm get-parameter \
+    --region '${aws_region}' \
+    --name "$1" \
+    --with-decryption \
+    --query Parameter.Value \
+    --output text
+}
+
+SLACK_WARNING_WEBHOOK_URL="$(get_secure_parameter '${alertmanager_slack_warning_webhook_ssm_parameter_name}')"
+SLACK_CRITICAL_WEBHOOK_URL="$(get_secure_parameter '${alertmanager_slack_critical_webhook_ssm_parameter_name}')"
+
 cat >/opt/ghostcache-elk/.env <<ENV
 ELASTIC_PASSWORD=$ELASTIC_PASSWORD
 KIBANA_SYSTEM_PASSWORD=$KIBANA_SYSTEM_PASSWORD
@@ -106,6 +122,11 @@ GRAFANA_ADMIN_USER=$GRAFANA_ADMIN_USERNAME
 GRAFANA_ADMIN_PASSWORD=$GRAFANA_ADMIN_PASSWORD
 ENV
 chmod 0600 /opt/ghostcache-elk/.env
+
+printf '%s' "$SLACK_WARNING_WEBHOOK_URL" >/opt/ghostcache-elk/secrets/alertmanager/slack-warning-webhook-url
+printf '%s' "$SLACK_CRITICAL_WEBHOOK_URL" >/opt/ghostcache-elk/secrets/alertmanager/slack-critical-webhook-url
+chown 65534:65534 /opt/ghostcache-elk/secrets/alertmanager/slack-warning-webhook-url /opt/ghostcache-elk/secrets/alertmanager/slack-critical-webhook-url
+chmod 0400 /opt/ghostcache-elk/secrets/alertmanager/slack-warning-webhook-url /opt/ghostcache-elk/secrets/alertmanager/slack-critical-webhook-url
 
 printf '%s:%s\n' \
   "$INGEST_USERNAME" \

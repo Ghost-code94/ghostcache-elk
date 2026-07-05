@@ -215,6 +215,24 @@ variable "prometheus_retention_time" {
   default     = "7d"
 }
 
+variable "alertmanager_version" {
+  description = "Pinned Prometheus Alertmanager container image tag."
+  type        = string
+  default     = "v0.28.1"
+}
+
+variable "alertmanager_slack_warning_webhook_ssm_parameter_name" {
+  description = "SecureString SSM parameter name containing the Slack webhook URL for warning alerts. Defaults to /<name_prefix>/<environment>/elk/ALERTMANAGER_SLACK_WARNING_WEBHOOK_URL."
+  type        = string
+  default     = ""
+}
+
+variable "alertmanager_slack_critical_webhook_ssm_parameter_name" {
+  description = "SecureString SSM parameter name containing the Slack webhook URL for critical alerts. Defaults to /<name_prefix>/<environment>/elk/ALERTMANAGER_SLACK_CRITICAL_WEBHOOK_URL."
+  type        = string
+  default     = ""
+}
+
 variable "prometheus_additional_scrape_targets" {
   description = "Additional host:port Prometheus scrape targets reachable from the observability host."
   type        = list(string)

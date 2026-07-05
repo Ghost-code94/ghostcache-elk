@@ -95,6 +95,9 @@ services:
   prometheus:
     image: prom/prometheus:v2.53.1
     restart: unless-stopped
+    depends_on:
+      alertmanager:
+        condition: service_started
     command:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.path=/prometheus
@@ -103,6 +106,19 @@ services:
       - /opt/ghostcache-elk/config/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - /opt/ghostcache-elk/config/prometheus/rules:/etc/prometheus/rules:ro
       - /opt/ghostcache-elk/data/prometheus:/prometheus
+    networks: [elk]
+
+  alertmanager:
+    image: prom/alertmanager:${alertmanager_version}
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/alertmanager
+      - --web.listen-address=:9093
+    volumes:
+      - /opt/ghostcache-elk/config/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - /opt/ghostcache-elk/secrets/alertmanager:/etc/alertmanager/secrets:ro
+      - /opt/ghostcache-elk/data/alertmanager:/alertmanager
     networks: [elk]
 
   grafana:

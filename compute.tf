@@ -30,10 +30,12 @@ resource "aws_instance" "elk" {
 
   user_data_replace_on_change = true
   user_data = templatefile("${path.module}/templates/user-data.sh.tftpl", {
-    aws_region              = var.aws_region
-    credentials_secret_arn  = aws_secretsmanager_secret.credentials[0].arn
-    dashboard_assets_bucket = aws_s3_bucket.dashboard_assets[0].bucket
-    dashboard_assets_prefix = local.dashboard_assets_prefix
+    aws_region                                             = var.aws_region
+    credentials_secret_arn                                 = aws_secretsmanager_secret.credentials[0].arn
+    dashboard_assets_bucket                                = aws_s3_bucket.dashboard_assets[0].bucket
+    dashboard_assets_prefix                                = local.dashboard_assets_prefix
+    alertmanager_slack_warning_webhook_ssm_parameter_name  = local.alertmanager_slack_warning_webhook_ssm_parameter_name
+    alertmanager_slack_critical_webhook_ssm_parameter_name = local.alertmanager_slack_critical_webhook_ssm_parameter_name
   })
 
   root_block_device {

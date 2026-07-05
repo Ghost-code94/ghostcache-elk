@@ -26,3 +26,12 @@ datasources:
       logLevelField: log.level
       esVersion: 8.0.0
       includeFrozen: false
+
+  - name: Alertmanager
+    uid: alertmanager
+    type: alertmanager
+    access: proxy
+    url: http://alertmanager:9093
+    editable: false
+    jsonData:
+      implementation: prometheus

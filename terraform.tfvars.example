@@ -11,6 +11,11 @@ root_volume_size_gib = 200
 elastic_java_heap   = "2g"
 logstash_java_heap  = "1g"
 
+# Slack Alertmanager webhooks are read from SecureString SSM parameters at boot.
+# Override these only if you do not want the default /<name_prefix>/<environment>/elk/... paths.
+# alertmanager_slack_warning_webhook_ssm_parameter_name  = "/ghostcache/production/elk/ALERTMANAGER_SLACK_WARNING_WEBHOOK_URL"
+# alertmanager_slack_critical_webhook_ssm_parameter_name = "/ghostcache/production/elk/ALERTMANAGER_SLACK_CRITICAL_WEBHOOK_URL"
+
 # Optional production TLS and DNS:
 # hostname        = "elk.ghostcache.app"
 # certificate_arn = "arn:aws:acm:us-east-1:123456789012:certificate/REPLACE_ME"

@@ -33,6 +33,17 @@ data "aws_iam_policy_document" "host" {
   }
 
   statement {
+    sid = "ReadAlertmanagerSlackWebhookParameters"
+    actions = [
+      "ssm:GetParameter"
+    ]
+    resources = [
+      "arn:aws:ssm:${var.aws_region}:${data.aws_caller_identity.current.account_id}:parameter/${trimprefix(local.alertmanager_slack_warning_webhook_ssm_parameter_name, "/")}",
+      "arn:aws:ssm:${var.aws_region}:${data.aws_caller_identity.current.account_id}:parameter/${trimprefix(local.alertmanager_slack_critical_webhook_ssm_parameter_name, "/")}"
+    ]
+  }
+
+  statement {
     sid = "SnapshotRepository"
     actions = [
       "s3:ListBucket",
