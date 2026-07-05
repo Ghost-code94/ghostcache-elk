@@ -5,11 +5,44 @@ groups:
       - record: ghostcache:api:http_requests:rate1m
         expr: sum(rate(ktor_http_server_requests_seconds_count{job="ghostcache-api",route!="/metrics"}[1m]))
 
+      - record: ghostcache:api:http_requests:rate5m
+        expr: sum(rate(ktor_http_server_requests_seconds_count{job="ghostcache-api",route!="/metrics"}[5m]))
+
+      - record: ghostcache:api:http_requests_by_status:rate5m
+        expr: sum by (status) (rate(ktor_http_server_requests_seconds_count{job="ghostcache-api",route!="/metrics"}[5m]))
+
+      - record: ghostcache:api:http_errors_4xx:rate5m
+        expr: sum(rate(ktor_http_server_requests_seconds_count{job="ghostcache-api",status=~"4.."}[5m]))
+
       - record: ghostcache:api:http_errors_5xx:rate5m
         expr: sum(rate(ktor_http_server_requests_seconds_count{job="ghostcache-api",status=~"5.."}[5m]))
 
+      - record: ghostcache:api:http_error_ratio5m
+        expr: sum(rate(ktor_http_server_requests_seconds_count{job="ghostcache-api",status=~"5.."}[5m])) / clamp_min(sum(rate(ktor_http_server_requests_seconds_count{job="ghostcache-api",route!="/metrics"}[5m])), 1)
+
+      - record: ghostcache:api:http_latency_seconds:avg1m
+        expr: sum(rate(ktor_http_server_requests_seconds_sum{job="ghostcache-api",route!="/metrics"}[1m])) / clamp_min(sum(rate(ktor_http_server_requests_seconds_count{job="ghostcache-api",route!="/metrics"}[1m])), 0.000001)
+
       - record: ghostcache:api:http_latency_seconds:avg5m
-        expr: sum(rate(ktor_http_server_requests_seconds_sum{job="ghostcache-api",route!="/metrics"}[5m])) / sum(rate(ktor_http_server_requests_seconds_count{job="ghostcache-api",route!="/metrics"}[5m]))
+        expr: sum(rate(ktor_http_server_requests_seconds_sum{job="ghostcache-api",route!="/metrics"}[5m])) / clamp_min(sum(rate(ktor_http_server_requests_seconds_count{job="ghostcache-api",route!="/metrics"}[5m])), 0.000001)
+
+      - record: ghostcache:api:route_requests:rate5m
+        expr: sum by (method, route) (rate(ktor_http_server_requests_seconds_count{job="ghostcache-api",route!="/metrics"}[5m]))
+
+      - record: ghostcache:api:route_errors_5xx:rate5m
+        expr: sum by (method, route) (rate(ktor_http_server_requests_seconds_count{job="ghostcache-api",status=~"5.."}[5m]))
+
+      - record: ghostcache:api:route_latency_seconds:avg5m
+        expr: sum by (method, route) (rate(ktor_http_server_requests_seconds_sum{job="ghostcache-api",route!="/metrics"}[5m])) / clamp_min(sum by (method, route) (rate(ktor_http_server_requests_seconds_count{job="ghostcache-api",route!="/metrics"}[5m])), 0.000001)
+
+      - record: ghostcache:api:jvm_heap_used_ratio
+        expr: sum(jvm_memory_used_bytes{job="ghostcache-api",area="heap"}) / clamp_min(sum(jvm_memory_max_bytes{job="ghostcache-api",area="heap"}), 1)
+
+      - record: ghostcache:api:slo:availability5m
+        expr: 1 - ghostcache:api:http_error_ratio5m
+
+      - record: ghostcache:api:slo:error_budget_burn5m
+        expr: ghostcache:api:http_error_ratio5m / 0.001
 
       - alert: GhostcacheAPIDown
         expr: up{job="ghostcache-api"} == 0
@@ -20,14 +53,14 @@ groups:
           summary: Ghostcache API metrics endpoint is down
           description: Prometheus cannot scrape the Ghostcache API metrics endpoint.
 
-      - alert: GhostcacheAPIHigh5xxRate
-        expr: ghostcache:api:http_errors_5xx:rate5m > 0
+      - alert: GhostcacheAPIHigh5xxRatio
+        expr: ghostcache:api:http_error_ratio5m > 0.05
         for: 2m
         labels:
           severity: warning
         annotations:
-          summary: Ghostcache API is returning 5xx responses
-          description: The API has returned at least one 5xx response per second over the last 5 minutes.
+          summary: Ghostcache API 5xx ratio is high
+          description: More than 5% of API requests have returned 5xx responses over the last 5 minutes.
 
       - alert: GhostcacheAPIHighAverageLatency
         expr: ghostcache:api:http_latency_seconds:avg5m > 1
@@ -37,3 +70,21 @@ groups:
         annotations:
           summary: Ghostcache API average latency is high
           description: Average API request latency has exceeded 1 second for 5 minutes.
+
+      - alert: GhostcacheAPIHighErrorBudgetBurn
+        expr: ghostcache:api:slo:error_budget_burn5m > 14
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: Ghostcache API is burning error budget quickly
+          description: The 5-minute 99.9% availability burn rate is above 14x.
+
+      - alert: GhostcacheAPIHighHeapUsage
+        expr: ghostcache:api:jvm_heap_used_ratio > 0.9
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: Ghostcache API heap usage is high
+          description: JVM heap usage has been above 90% for 10 minutes.

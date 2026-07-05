@@ -11,6 +11,44 @@ input {
 }
 
 filter {
+  if [message] =~ /^\{,/ {
+    mutate {
+      gsub => ["message", "^\{,", "{"]
+    }
+
+    json {
+      source => "message"
+      target => "decoded_message"
+      skip_on_invalid_json => true
+    }
+
+    ruby {
+      code => '
+        decoded = event.get("decoded_message")
+        if decoded.is_a?(Hash)
+          decoded.each do |key, value|
+            next if key == "@timestamp" || value.nil?
+            event.set(key, value)
+          end
+          event.remove("decoded_message")
+          if event.get("[error][type]") == "json" && event.get("[error][field]") == "message"
+            event.remove("error")
+          end
+        end
+      '
+    }
+  }
+
+  mutate {
+    remove_field => [
+      "[data_stream]",
+      "data_stream",
+      "data_stream.type",
+      "data_stream.dataset",
+      "data_stream.namespace"
+    ]
+  }
+
   if [headers][request_path] {
     mutate {
       remove_field => ["headers"]

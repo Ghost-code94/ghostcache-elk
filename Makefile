@@ -1,4 +1,4 @@
-.PHONY: init fmt validate plan apply destroy
+.PHONY: init fmt validate dashboards plan apply destroy
 
 init:
 	terraform init
@@ -8,6 +8,9 @@ fmt:
 
 validate:
 	terraform validate
+
+dashboards:
+	python3 scripts/generate-dashboards.py
 
 plan:
 	terraform plan

@@ -1,0 +1,362 @@
+#!/usr/bin/env python3
+import json
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1] / "templates"
+GRAFANA_DIR = ROOT / "grafana" / "dashboards"
+KIBANA_FILE = ROOT / "kibana" / "ghostcache-dashboards.ndjson"
+PROM_RULES_FILE = ROOT / "prometheus-rules.yml"
+
+PROM_DS = {"type": "prometheus", "uid": "prometheus"}
+ES_DS = {"type": "elasticsearch", "uid": "elasticsearch"}
+
+
+def base_dashboard(title, uid, tags=None):
+    return {
+        "annotations": {"list": [{"builtIn": 1, "datasource": {"type": "grafana", "uid": "-- Grafana --"}, "enable": True, "hide": True, "iconColor": "rgba(0, 211, 255, 1)", "name": "Annotations & Alerts", "type": "dashboard"}]},
+        "editable": True,
+        "fiscalYearStartMonth": 0,
+        "graphTooltip": 1,
+        "id": None,
+        "links": [],
+        "liveNow": False,
+        "panels": [],
+        "refresh": "10s",
+        "schemaVersion": 39,
+        "tags": tags or ["ghostcache", "elk", "observability"],
+        "templating": {"list": []},
+        "time": {"from": "now-1h", "to": "now"},
+        "timepicker": {},
+        "timezone": "browser",
+        "title": title,
+        "uid": uid,
+        "version": 1,
+        "weekStart": "",
+    }
+
+
+def grid(x, y, w, h):
+    return {"x": x, "y": y, "w": w, "h": h}
+
+
+def thresholds(steps):
+    return {"mode": "absolute", "steps": steps}
+
+
+def prom_target(expr, ref="A", legend=None, instant=False, fmt="time_series"):
+    target = {"datasource": PROM_DS, "editorMode": "code", "expr": expr, "instant": instant, "range": not instant, "refId": ref}
+    if legend:
+        target["legendFormat"] = legend
+    if fmt:
+        target["format"] = fmt
+    return target
+
+
+def stat_panel(pid, title, expr, pos, unit="short", decimals=2, color_mode="background", thresholds_steps=None, description=None):
+    return {
+        "id": pid,
+        "title": title,
+        "type": "stat",
+        "datasource": PROM_DS,
+        "description": description or "",
+        "gridPos": pos,
+        "fieldConfig": {"defaults": {"unit": unit, "decimals": decimals, "thresholds": thresholds(thresholds_steps or [{"color": "green", "value": None}])}, "overrides": []},
+        "options": {"colorMode": color_mode, "graphMode": "area", "justifyMode": "auto", "orientation": "auto", "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": False}, "textMode": "auto", "wideLayout": True},
+        "targets": [prom_target(expr)],
+    }
+
+
+def timeseries_panel(pid, title, exprs, pos, unit="short", legend_mode="list", description=None):
+    if isinstance(exprs, str):
+        exprs = [(exprs, None)]
+    targets = []
+    for i, item in enumerate(exprs):
+        expr, legend = item if isinstance(item, tuple) else (item, None)
+        targets.append(prom_target(expr, chr(ord("A") + i), legend))
+    return {
+        "id": pid,
+        "title": title,
+        "type": "timeseries",
+        "datasource": PROM_DS,
+        "description": description or "",
+        "gridPos": pos,
+        "fieldConfig": {"defaults": {"unit": unit}, "overrides": []},
+        "options": {"legend": {"displayMode": legend_mode, "placement": "bottom", "showLegend": True}, "tooltip": {"mode": "multi", "sort": "desc"}},
+        "targets": targets,
+    }
+
+
+def table_panel(pid, title, expr, pos, description=None):
+    return {
+        "id": pid,
+        "title": title,
+        "type": "table",
+        "datasource": PROM_DS,
+        "description": description or "",
+        "gridPos": pos,
+        "fieldConfig": {"defaults": {"unit": "short"}, "overrides": []},
+        "options": {"showHeader": True, "cellHeight": "sm", "footer": {"show": False, "reducer": ["sum"], "countRows": False}},
+        "targets": [prom_target(expr, instant=True, fmt="table")],
+    }
+
+
+def es_target(query, ref="A", metrics=None, bucket_aggs=None):
+    return {"datasource": ES_DS, "refId": ref, "query": query, "timeField": "@timestamp", "metrics": metrics or [{"id": "1", "type": "count"}], "bucketAggs": bucket_aggs or [{"id": "2", "type": "date_histogram", "field": "@timestamp", "settings": {"interval": "auto"}}]}
+
+
+def es_timeseries_panel(pid, title, query, pos, unit="short", description=None):
+    return {"id": pid, "title": title, "type": "timeseries", "datasource": ES_DS, "description": description or "", "gridPos": pos, "fieldConfig": {"defaults": {"unit": unit}, "overrides": []}, "options": {"legend": {"displayMode": "list", "placement": "bottom", "showLegend": True}, "tooltip": {"mode": "single", "sort": "none"}}, "targets": [es_target(query)]}
+
+
+def es_bar_panel(pid, title, query, field, pos, size=10, description=None):
+    return {
+        "id": pid,
+        "title": title,
+        "type": "barchart",
+        "datasource": ES_DS,
+        "description": description or "",
+        "gridPos": pos,
+        "fieldConfig": {"defaults": {"unit": "short"}, "overrides": []},
+        "options": {"legend": {"displayMode": "list", "placement": "bottom", "showLegend": False}, "tooltip": {"mode": "single", "sort": "none"}, "orientation": "auto", "xTickLabelRotation": 0, "xTickLabelSpacing": 0, "showValue": "auto", "stacking": "none", "groupWidth": 0.7, "barWidth": 0.97},
+        "targets": [es_target(query, bucket_aggs=[{"id": "2", "type": "terms", "field": field, "settings": {"size": str(size), "order": "desc", "orderBy": "1"}}])],
+    }
+
+
+def write_dashboard(name, dashboard):
+    GRAFANA_DIR.mkdir(parents=True, exist_ok=True)
+    (GRAFANA_DIR / name).write_text(json.dumps(dashboard, indent=2) + "\n")
+
+
+def build_grafana_dashboards():
+    req_count = 'ktor_http_server_requests_seconds_count{job="ghostcache-api",route!="/metrics"}'
+    req_sum = 'ktor_http_server_requests_seconds_sum{job="ghostcache-api",route!="/metrics"}'
+    req_bucket = 'ktor_http_server_requests_seconds_bucket{job="ghostcache-api",route!="/metrics"}'
+    err_ratio = f'sum(rate(ktor_http_server_requests_seconds_count{{job="ghostcache-api",status=~"5.."}}[5m])) / clamp_min(sum(rate({req_count}[5m])), 1)'
+
+    d = base_dashboard("Ghostcache API Golden Signals", "ghostcache-api-golden-signals")
+    d["panels"] = [
+        stat_panel(1, "API Up", 'up{job="ghostcache-api"}', grid(0, 0, 4, 4), unit="none", decimals=0, thresholds_steps=[{"color": "red", "value": None}, {"color": "green", "value": 1}]),
+        stat_panel(2, "Request Rate", f"sum(rate({req_count}[1m]))", grid(4, 0, 5, 4), unit="reqps"),
+        stat_panel(3, "5xx Error Ratio", err_ratio, grid(9, 0, 5, 4), unit="percentunit", decimals=4, thresholds_steps=[{"color": "green", "value": None}, {"color": "yellow", "value": 0.01}, {"color": "red", "value": 0.05}]),
+        stat_panel(4, "Average Latency", f"sum(rate({req_sum}[5m])) / clamp_min(sum(rate({req_count}[5m])), 0.000001)", grid(14, 0, 5, 4), unit="s"),
+        stat_panel(5, "Uptime", 'process_uptime_seconds{job="ghostcache-api"}', grid(19, 0, 5, 4), unit="s"),
+        timeseries_panel(6, "Request Rate by Status", 'sum by (status) (rate(ktor_http_server_requests_seconds_count{job="ghostcache-api",route!="/metrics"}[1m]))', grid(0, 4, 12, 8), unit="reqps"),
+        timeseries_panel(7, "Latency", [(f"sum(rate({req_sum}[5m])) / clamp_min(sum(rate({req_count}[5m])), 0.000001)", "avg"), (f"histogram_quantile(0.95, sum by (le) (rate({req_bucket}[5m])))", "p95"), (f"histogram_quantile(0.99, sum by (le) (rate({req_bucket}[5m])))", "p99")], grid(12, 4, 12, 8), unit="s", description="p95/p99 require Ktor histogram buckets; avg works with default timer count/sum."),
+        timeseries_panel(8, "Route Request Rate", 'topk(12, sum by (route, method) (rate(ktor_http_server_requests_seconds_count{job="ghostcache-api",route!="/metrics"}[1m])))', grid(0, 12, 12, 8), unit="reqps"),
+        timeseries_panel(9, "Route Average Latency", 'topk(12, sum by (route, method) (rate(ktor_http_server_requests_seconds_sum{job="ghostcache-api",route!="/metrics"}[5m])) / clamp_min(sum by (route, method) (rate(ktor_http_server_requests_seconds_count{job="ghostcache-api",route!="/metrics"}[5m])), 0.000001))', grid(12, 12, 12, 8), unit="s"),
+    ]
+    write_dashboard("ghostcache-api-golden-signals.json", d)
+
+    d = base_dashboard("Ghostcache Route Performance", "ghostcache-route-performance")
+    d["panels"] = [
+        table_panel(1, "Busiest Routes", 'topk(20, sum by (method, route) (rate(ktor_http_server_requests_seconds_count{job="ghostcache-api",route!="/metrics"}[5m])))', grid(0, 0, 12, 8)),
+        table_panel(2, "Slowest Routes by Average Latency", 'topk(20, sum by (method, route) (rate(ktor_http_server_requests_seconds_sum{job="ghostcache-api",route!="/metrics"}[5m])) / clamp_min(sum by (method, route) (rate(ktor_http_server_requests_seconds_count{job="ghostcache-api",route!="/metrics"}[5m])), 0.000001))', grid(12, 0, 12, 8)),
+        timeseries_panel(3, "4xx by Route", 'topk(12, sum by (route, status) (rate(ktor_http_server_requests_seconds_count{job="ghostcache-api",status=~"4.."}[5m])))', grid(0, 8, 12, 8), unit="reqps"),
+        timeseries_panel(4, "5xx by Route", 'topk(12, sum by (route, status) (rate(ktor_http_server_requests_seconds_count{job="ghostcache-api",status=~"5.."}[5m])))', grid(12, 8, 12, 8), unit="reqps"),
+        table_panel(5, "Route Error Ratio", 'topk(20, sum by (method, route) (rate(ktor_http_server_requests_seconds_count{job="ghostcache-api",status=~"5.."}[5m])) / clamp_min(sum by (method, route) (rate(ktor_http_server_requests_seconds_count{job="ghostcache-api",route!="/metrics"}[5m])), 1))', grid(0, 16, 12, 8)),
+        table_panel(6, "Status Codes by Route", 'topk(40, sum by (method, route, status) (rate(ktor_http_server_requests_seconds_count{job="ghostcache-api",route!="/metrics"}[5m])))', grid(12, 16, 12, 8)),
+    ]
+    write_dashboard("ghostcache-route-performance.json", d)
+
+    d = base_dashboard("Ghostcache JVM Runtime", "ghostcache-jvm-runtime")
+    d["panels"] = [
+        stat_panel(1, "Heap Used", 'sum(jvm_memory_used_bytes{job="ghostcache-api",area="heap"}) / clamp_min(sum(jvm_memory_max_bytes{job="ghostcache-api",area="heap"}), 1)', grid(0, 0, 6, 4), unit="percentunit", thresholds_steps=[{"color": "green", "value": None}, {"color": "yellow", "value": 0.75}, {"color": "red", "value": 0.9}]),
+        stat_panel(2, "Live Threads", 'jvm_threads_live_threads{job="ghostcache-api"}', grid(6, 0, 6, 4), unit="short", decimals=0),
+        stat_panel(3, "Process CPU", 'process_cpu_usage{job="ghostcache-api"}', grid(12, 0, 6, 4), unit="percentunit"),
+        stat_panel(4, "System CPU", 'system_cpu_usage{job="ghostcache-api"}', grid(18, 0, 6, 4), unit="percentunit"),
+        timeseries_panel(5, "Memory Pools", 'jvm_memory_used_bytes{job="ghostcache-api"}', grid(0, 4, 12, 8), unit="bytes"),
+        timeseries_panel(6, "GC Pause Time", 'sum by (action, cause) (rate(jvm_gc_pause_seconds_sum{job="ghostcache-api"}[5m]))', grid(12, 4, 12, 8), unit="s"),
+        timeseries_panel(7, "Threads", [('jvm_threads_live_threads{job="ghostcache-api"}', "live"), ('jvm_threads_daemon_threads{job="ghostcache-api"}', "daemon"), ('jvm_threads_peak_threads{job="ghostcache-api"}', "peak")], grid(0, 12, 12, 8)),
+        timeseries_panel(8, "Class Loading", [('jvm_classes_loaded_classes{job="ghostcache-api"}', "loaded"), ('rate(jvm_classes_unloaded_classes_total{job="ghostcache-api"}[5m])', "unloaded/s")], grid(12, 12, 12, 8)),
+    ]
+    write_dashboard("ghostcache-jvm-runtime.json", d)
+
+    d = base_dashboard("Ghostcache SLO and Error Budget", "ghostcache-slo-error-budget")
+    avail5 = '1 - (sum(rate(ktor_http_server_requests_seconds_count{job="ghostcache-api",status=~"5.."}[5m])) / clamp_min(sum(rate(ktor_http_server_requests_seconds_count{job="ghostcache-api",route!="/metrics"}[5m])), 1))'
+    avail1h = '1 - (sum(rate(ktor_http_server_requests_seconds_count{job="ghostcache-api",status=~"5.."}[1h])) / clamp_min(sum(rate(ktor_http_server_requests_seconds_count{job="ghostcache-api",route!="/metrics"}[1h])), 1))'
+    burn5 = '(sum(rate(ktor_http_server_requests_seconds_count{job="ghostcache-api",status=~"5.."}[5m])) / clamp_min(sum(rate(ktor_http_server_requests_seconds_count{job="ghostcache-api",route!="/metrics"}[5m])), 1)) / 0.001'
+    burn1h = '(sum(rate(ktor_http_server_requests_seconds_count{job="ghostcache-api",status=~"5.."}[1h])) / clamp_min(sum(rate(ktor_http_server_requests_seconds_count{job="ghostcache-api",route!="/metrics"}[1h])), 1)) / 0.001'
+    d["panels"] = [
+        stat_panel(1, "Availability 5m", avail5, grid(0, 0, 6, 4), unit="percentunit", thresholds_steps=[{"color": "red", "value": None}, {"color": "yellow", "value": 0.99}, {"color": "green", "value": 0.999}]),
+        stat_panel(2, "Availability 1h", avail1h, grid(6, 0, 6, 4), unit="percentunit"),
+        stat_panel(3, "99.9% Burn Rate 5m", burn5, grid(12, 0, 6, 4), unit="short", thresholds_steps=[{"color": "green", "value": None}, {"color": "yellow", "value": 2}, {"color": "red", "value": 14}]),
+        stat_panel(4, "Latency Target Miss", 'sum(rate(ktor_http_server_requests_seconds_sum{job="ghostcache-api",route!="/metrics"}[5m])) / clamp_min(sum(rate(ktor_http_server_requests_seconds_count{job="ghostcache-api",route!="/metrics"}[5m])), 0.000001) > bool 1', grid(18, 0, 6, 4), unit="none", decimals=0, thresholds_steps=[{"color": "green", "value": None}, {"color": "red", "value": 1}]),
+        timeseries_panel(5, "Error Budget Burn", [(burn5, "5m"), (burn1h, "1h")], grid(0, 4, 12, 8)),
+        timeseries_panel(6, "Availability", [(avail5, "5m"), (avail1h, "1h")], grid(12, 4, 12, 8), unit="percentunit"),
+        table_panel(7, "Routes Consuming Error Budget", 'topk(20, sum by (method, route) (rate(ktor_http_server_requests_seconds_count{job="ghostcache-api",status=~"5.."}[5m])) / clamp_min(sum by (method, route) (rate(ktor_http_server_requests_seconds_count{job="ghostcache-api",route!="/metrics"}[5m])), 1))', grid(0, 12, 24, 8)),
+    ]
+    write_dashboard("ghostcache-slo-error-budget.json", d)
+
+    d = base_dashboard("Ghostcache Cache and Session Signals", "ghostcache-cache-session-signals", tags=["ghostcache", "elk", "logs", "cache", "session"])
+    d["panels"] = [
+        es_timeseries_panel(1, "Session Manager Logs", 'service.name: "session-manager"', grid(0, 0, 12, 8)),
+        es_timeseries_panel(2, "Cached Data Manager Logs", 'service.name: "cached-data-manager"', grid(12, 0, 12, 8)),
+        es_timeseries_panel(3, "Redis or Cache Warnings", 'message: "Redis unavailable" or message: "redis" or message: "cache"', grid(0, 8, 12, 8)),
+        es_timeseries_panel(4, "Session/Auth Backend Warnings", 'message: "session_backend_unavailable" or message: "Session backend temporarily unavailable" or http.response.status_code: 401 or http.response.status_code: 403', grid(12, 8, 12, 8)),
+        es_bar_panel(5, "Manager Logs by Service", 'service.name: "session-manager" or service.name: "cached-data-manager"', "service.name", grid(0, 16, 8, 8)),
+        es_bar_panel(6, "Manager Log Levels", 'service.name: "session-manager" or service.name: "cached-data-manager"', "log.level", grid(8, 16, 8, 8)),
+        es_bar_panel(7, "Manager Loggers", 'service.name: "session-manager" or service.name: "cached-data-manager"', "log.logger", grid(16, 16, 8, 8)),
+    ]
+    write_dashboard("ghostcache-cache-session-signals.json", d)
+
+
+def write_prometheus_rules():
+    PROM_RULES_FILE.parent.mkdir(parents=True, exist_ok=True)
+    PROM_RULES_FILE.write_text('''groups:
+  - name: ghostcache-api
+    interval: 30s
+    rules:
+      - record: ghostcache:api:http_requests:rate1m
+        expr: sum(rate(ktor_http_server_requests_seconds_count{job="ghostcache-api",route!="/metrics"}[1m]))
+
+      - record: ghostcache:api:http_requests:rate5m
+        expr: sum(rate(ktor_http_server_requests_seconds_count{job="ghostcache-api",route!="/metrics"}[5m]))
+
+      - record: ghostcache:api:http_requests_by_status:rate5m
+        expr: sum by (status) (rate(ktor_http_server_requests_seconds_count{job="ghostcache-api",route!="/metrics"}[5m]))
+
+      - record: ghostcache:api:http_errors_4xx:rate5m
+        expr: sum(rate(ktor_http_server_requests_seconds_count{job="ghostcache-api",status=~"4.."}[5m]))
+
+      - record: ghostcache:api:http_errors_5xx:rate5m
+        expr: sum(rate(ktor_http_server_requests_seconds_count{job="ghostcache-api",status=~"5.."}[5m]))
+
+      - record: ghostcache:api:http_error_ratio5m
+        expr: sum(rate(ktor_http_server_requests_seconds_count{job="ghostcache-api",status=~"5.."}[5m])) / clamp_min(sum(rate(ktor_http_server_requests_seconds_count{job="ghostcache-api",route!="/metrics"}[5m])), 1)
+
+      - record: ghostcache:api:http_latency_seconds:avg1m
+        expr: sum(rate(ktor_http_server_requests_seconds_sum{job="ghostcache-api",route!="/metrics"}[1m])) / clamp_min(sum(rate(ktor_http_server_requests_seconds_count{job="ghostcache-api",route!="/metrics"}[1m])), 0.000001)
+
+      - record: ghostcache:api:http_latency_seconds:avg5m
+        expr: sum(rate(ktor_http_server_requests_seconds_sum{job="ghostcache-api",route!="/metrics"}[5m])) / clamp_min(sum(rate(ktor_http_server_requests_seconds_count{job="ghostcache-api",route!="/metrics"}[5m])), 0.000001)
+
+      - record: ghostcache:api:route_requests:rate5m
+        expr: sum by (method, route) (rate(ktor_http_server_requests_seconds_count{job="ghostcache-api",route!="/metrics"}[5m]))
+
+      - record: ghostcache:api:route_errors_5xx:rate5m
+        expr: sum by (method, route) (rate(ktor_http_server_requests_seconds_count{job="ghostcache-api",status=~"5.."}[5m]))
+
+      - record: ghostcache:api:route_latency_seconds:avg5m
+        expr: sum by (method, route) (rate(ktor_http_server_requests_seconds_sum{job="ghostcache-api",route!="/metrics"}[5m])) / clamp_min(sum by (method, route) (rate(ktor_http_server_requests_seconds_count{job="ghostcache-api",route!="/metrics"}[5m])), 0.000001)
+
+      - record: ghostcache:api:jvm_heap_used_ratio
+        expr: sum(jvm_memory_used_bytes{job="ghostcache-api",area="heap"}) / clamp_min(sum(jvm_memory_max_bytes{job="ghostcache-api",area="heap"}), 1)
+
+      - record: ghostcache:api:slo:availability5m
+        expr: 1 - ghostcache:api:http_error_ratio5m
+
+      - record: ghostcache:api:slo:error_budget_burn5m
+        expr: ghostcache:api:http_error_ratio5m / 0.001
+
+      - alert: GhostcacheAPIDown
+        expr: up{job="ghostcache-api"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: Ghostcache API metrics endpoint is down
+          description: Prometheus cannot scrape the Ghostcache API metrics endpoint.
+
+      - alert: GhostcacheAPIHigh5xxRatio
+        expr: ghostcache:api:http_error_ratio5m > 0.05
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: Ghostcache API 5xx ratio is high
+          description: More than 5% of API requests have returned 5xx responses over the last 5 minutes.
+
+      - alert: GhostcacheAPIHighAverageLatency
+        expr: ghostcache:api:http_latency_seconds:avg5m > 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: Ghostcache API average latency is high
+          description: Average API request latency has exceeded 1 second for 5 minutes.
+
+      - alert: GhostcacheAPIHighErrorBudgetBurn
+        expr: ghostcache:api:slo:error_budget_burn5m > 14
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: Ghostcache API is burning error budget quickly
+          description: The 5-minute 99.9% availability burn rate is above 14x.
+
+      - alert: GhostcacheAPIHighHeapUsage
+        expr: ghostcache:api:jvm_heap_used_ratio > 0.9
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: Ghostcache API heap usage is high
+          description: JVM heap usage has been above 90% for 10 minutes.
+''')
+
+
+def obj(kind, id_, attrs, refs=None):
+    return {"type": kind, "id": id_, "attributes": attrs, "references": refs or []}
+
+
+def search_meta(query):
+    return {"searchSourceJSON": json.dumps({"query": {"query": query, "language": "kuery"}, "filter": [], "indexRefName": "kibanaSavedObjectMeta.searchSourceJSON.index"}, separators=(",", ":"))}
+
+
+def refs_index():
+    return [{"name": "kibanaSavedObjectMeta.searchSourceJSON.index", "type": "index-pattern", "id": "ghostcache-logs"}]
+
+
+def vis_line_count(id_, title, query=""):
+    vis = {"title": title, "type": "line", "aggs": [{"id": "1", "enabled": True, "type": "count", "schema": "metric", "params": {}}, {"id": "2", "enabled": True, "type": "date_histogram", "schema": "segment", "params": {"field": "@timestamp", "timeRange": {"from": "now-1h", "to": "now"}, "useNormalizedEsInterval": True, "interval": "auto", "drop_partials": False, "min_doc_count": 1, "extended_bounds": {}}}], "params": {"type": "line", "grid": {"categoryLines": False}, "categoryAxes": [{"id": "CategoryAxis-1", "type": "category", "position": "bottom", "show": True, "style": {}, "scale": {"type": "linear"}, "labels": {"show": True, "truncate": 100}, "title": {}}], "valueAxes": [{"id": "ValueAxis-1", "name": "LeftAxis-1", "type": "value", "position": "left", "show": True, "style": {}, "scale": {"type": "linear", "mode": "normal"}, "labels": {"show": True, "rotate": 0, "filter": False, "truncate": 100}, "title": {"text": "Count"}}], "seriesParams": [{"show": True, "type": "line", "mode": "normal", "data": {"label": "Count", "id": "1"}, "valueAxis": "ValueAxis-1", "drawLinesBetweenPoints": True, "lineWidth": 2, "showCircles": True}], "addTooltip": True, "addLegend": True, "legendPosition": "right", "times": [], "addTimeMarker": False}}
+    return obj("visualization", id_, {"title": title, "description": "Provisioned by scripts/generate-dashboards.py", "version": 1, "visState": json.dumps(vis, separators=(",", ":")), "uiStateJSON": "{}", "kibanaSavedObjectMeta": search_meta(query)}, refs_index())
+
+
+def vis_metric_count(id_, title, query=""):
+    vis = {"title": title, "type": "metric", "aggs": [{"id": "1", "enabled": True, "type": "count", "schema": "metric", "params": {}}], "params": {"addTooltip": True, "addLegend": False, "type": "metric", "metric": {"percentageMode": False, "useRanges": False, "colorSchema": "Green to Red", "metricColorMode": "None", "colorsRange": [{"from": 0, "to": 10000}], "labels": {"show": True}, "invertColors": False, "style": {"bgFill": "#000", "bgColor": False, "labelColor": False, "subText": ""}}}}
+    return obj("visualization", id_, {"title": title, "description": "Provisioned by scripts/generate-dashboards.py", "version": 1, "visState": json.dumps(vis, separators=(",", ":")), "uiStateJSON": "{}", "kibanaSavedObjectMeta": search_meta(query)}, refs_index())
+
+
+def vis_terms_table(id_, title, field, query="", size=10, metric="count", metric_field=None):
+    metric_agg = {"id": "1", "enabled": True, "type": metric, "schema": "metric", "params": {}}
+    if metric_field:
+        metric_agg["params"]["field"] = metric_field
+    vis = {"title": title, "type": "table", "aggs": [metric_agg, {"id": "2", "enabled": True, "type": "terms", "schema": "bucket", "params": {"field": field, "orderBy": "1", "order": "desc", "size": size, "otherBucket": False, "otherBucketLabel": "Other", "missingBucket": False, "missingBucketLabel": "Missing"}}], "params": {"perPage": 10, "showPartialRows": False, "showMetricsAtAllLevels": False, "showTotal": False, "totalFunc": "sum", "percentageCol": ""}}
+    return obj("visualization", id_, {"title": title, "description": "Provisioned by scripts/generate-dashboards.py", "version": 1, "visState": json.dumps(vis, separators=(",", ":")), "uiStateJSON": "{}", "kibanaSavedObjectMeta": search_meta(query)}, refs_index())
+
+
+def dash(id_, title, panels, description):
+    refs = []
+    panel_json = []
+    for i, (vis_id, x, y, w, h) in enumerate(panels):
+        panel_ref = f"panel_{i}"
+        refs.append({"name": panel_ref, "type": "visualization", "id": vis_id})
+        panel_json.append({"version": "8.19.4", "type": "visualization", "gridData": {"x": x, "y": y, "w": w, "h": h, "i": str(i + 1)}, "panelIndex": str(i + 1), "embeddableConfig": {}, "panelRefName": panel_ref})
+    return obj("dashboard", id_, {"title": title, "description": description, "hits": 0, "panelsJSON": json.dumps(panel_json, separators=(",", ":")), "optionsJSON": json.dumps({"useMargins": True, "syncColors": False, "hidePanelTitles": False}, separators=(",", ":")), "version": 1, "timeRestore": True, "timeFrom": "now-1h", "timeTo": "now", "refreshInterval": {"pause": False, "value": 10000}, "kibanaSavedObjectMeta": {"searchSourceJSON": json.dumps({"query": {"query": "", "language": "kuery"}, "filter": []}, separators=(",", ":"))}}, refs)
+
+
+def build_kibana_ndjson():
+    objects = [obj("index-pattern", "ghostcache-logs", {"title": "logs-ghostcache.application-*", "timeFieldName": "@timestamp"})]
+    objects += [vis_line_count("ghostcache-log-events-over-time", "Ghostcache Log Events Over Time"), vis_metric_count("ghostcache-log-total-events", "Ghostcache Total Log Events"), vis_terms_table("ghostcache-log-events-by-service", "Ghostcache Log Events by Service", "service.name", size=10), dash("ghostcache-logs-dashboard", "Ghostcache Logs Overview", [("ghostcache-log-events-over-time", 0, 0, 12, 8), ("ghostcache-log-total-events", 12, 0, 12, 8), ("ghostcache-log-events-by-service", 0, 8, 24, 10)], "Provisioned Kibana dashboard for Ghostcache application logs.")]
+    api_q = 'event.action: "http_request_completed"'
+    objects += [vis_line_count("ghostcache-api-requests-over-time", "API Requests Over Time", api_q), vis_terms_table("ghostcache-api-status-codes", "API Status Codes", "http.response.status_code", api_q, size=12), vis_terms_table("ghostcache-api-top-paths", "API Top Paths", "url.path", api_q, size=15), vis_terms_table("ghostcache-api-slowest-paths", "API Slowest Paths by Average Duration", "url.path", api_q, size=15, metric="avg", metric_field="event.duration"), dash("ghostcache-api-request-logs-dashboard", "Ghostcache API Request Logs", [("ghostcache-api-requests-over-time", 0, 0, 24, 8), ("ghostcache-api-status-codes", 0, 8, 8, 10), ("ghostcache-api-top-paths", 8, 8, 8, 10), ("ghostcache-api-slowest-paths", 16, 8, 8, 10)], "HTTP request log insight from structured API access events.")]
+    err_q = 'log.level: "error" or log.level: "warn" or error.type: * or http.response.status_code >= 500'
+    objects += [vis_line_count("ghostcache-errors-over-time", "Warnings and Errors Over Time", err_q), vis_metric_count("ghostcache-error-total", "Total Warning/Error Events", err_q), vis_terms_table("ghostcache-errors-by-type", "Errors by Type", "error.type", err_q, size=15), vis_terms_table("ghostcache-errors-by-logger", "Errors by Logger", "log.logger", err_q, size=15), vis_terms_table("ghostcache-errors-by-dataset", "Errors by Dataset", "event.dataset", err_q, size=15), dash("ghostcache-error-explorer-dashboard", "Ghostcache Error Explorer", [("ghostcache-errors-over-time", 0, 0, 18, 8), ("ghostcache-error-total", 18, 0, 6, 8), ("ghostcache-errors-by-type", 0, 8, 8, 10), ("ghostcache-errors-by-logger", 8, 8, 8, 10), ("ghostcache-errors-by-dataset", 16, 8, 8, 10)], "Error and warning log explorer across Ghostcache services.")]
+    auth_q = 'url.path: "/api/login" or http.response.status_code: 401 or http.response.status_code: 403 or message: "session_backend_unavailable" or message: "edge.reject"'
+    objects += [vis_line_count("ghostcache-auth-events-over-time", "Auth and Session Events Over Time", auth_q), vis_metric_count("ghostcache-login-events", "Login Events", 'url.path: "/api/login" or message: "login_response"'), vis_terms_table("ghostcache-auth-failures-by-path", "Auth Failures by Path", "url.path", 'http.response.status_code: 401 or http.response.status_code: 403', size=15), vis_metric_count("ghostcache-session-backend-unavailable", "Session Backend Unavailable Events", 'message: "session_backend_unavailable" or message: "Session backend temporarily unavailable"'), vis_terms_table("ghostcache-auth-events-by-service", "Auth Events by Service", "service.name", auth_q, size=10), dash("ghostcache-auth-session-dashboard", "Ghostcache Auth and Session", [("ghostcache-auth-events-over-time", 0, 0, 18, 8), ("ghostcache-login-events", 18, 0, 6, 4), ("ghostcache-session-backend-unavailable", 18, 4, 6, 4), ("ghostcache-auth-failures-by-path", 0, 8, 12, 10), ("ghostcache-auth-events-by-service", 12, 8, 12, 10)], "Login, auth failure, and session backend signals.")]
+    manager_q = 'service.name: "session-manager" or service.name: "cached-data-manager"'
+    objects += [vis_line_count("ghostcache-manager-events-over-time", "Session and Cache Manager Logs Over Time", manager_q), vis_terms_table("ghostcache-manager-events-by-service", "Manager Logs by Service", "service.name", manager_q, size=10), vis_terms_table("ghostcache-manager-events-by-level", "Manager Logs by Level", "log.level", manager_q, size=10), vis_terms_table("ghostcache-manager-loggers", "Manager Loggers", "log.logger", manager_q, size=15), vis_metric_count("ghostcache-redis-unavailable-events", "Redis Unavailable Events", 'message: "Redis unavailable" or message: "redis unavailable"'), dash("ghostcache-cache-session-manager-dashboard", "Ghostcache Cache and Session Managers", [("ghostcache-manager-events-over-time", 0, 0, 18, 8), ("ghostcache-redis-unavailable-events", 18, 0, 6, 8), ("ghostcache-manager-events-by-service", 0, 8, 8, 10), ("ghostcache-manager-events-by-level", 8, 8, 8, 10), ("ghostcache-manager-loggers", 16, 8, 8, 10)], "Log-based insight for gRPC session and cached data managers.")]
+    redis_q = 'message: "Redis unavailable" or message: "redis" or message: "cache" or service.name: "cached-data-manager"'
+    objects += [vis_line_count("ghostcache-redis-cache-events-over-time", "Redis and Cache Events Over Time", redis_q), vis_terms_table("ghostcache-redis-cache-by-service", "Redis/Cache Events by Service", "service.name", redis_q, size=10), vis_terms_table("ghostcache-cache-top-paths", "Cache-related API Paths", "url.path", 'message: "cache" or message: "cached"', size=15), vis_terms_table("ghostcache-redis-cache-loggers", "Redis/Cache Loggers", "log.logger", redis_q, size=15), dash("ghostcache-redis-cache-dashboard", "Ghostcache Redis and Cache Signals", [("ghostcache-redis-cache-events-over-time", 0, 0, 24, 8), ("ghostcache-redis-cache-by-service", 0, 8, 8, 10), ("ghostcache-cache-top-paths", 8, 8, 8, 10), ("ghostcache-redis-cache-loggers", 16, 8, 8, 10)], "Redis and cache-related events from structured logs.")]
+    KIBANA_FILE.parent.mkdir(parents=True, exist_ok=True)
+    KIBANA_FILE.write_text("\n".join(json.dumps(o, separators=(",", ":")) for o in objects) + "\n")
+
+
+def main():
+    build_grafana_dashboards()
+    write_prometheus_rules()
+    build_kibana_ndjson()
+
+
+if __name__ == "__main__":
+    main()
