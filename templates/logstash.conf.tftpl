@@ -11,8 +11,22 @@ input {
 }
 
 filter {
-  if [message] =~ /^\{,/ {
+  if [log] =~ /^\{/ {
     mutate {
+      replace => { "[@metadata][decoded_source_field]" => "log" }
+      gsub => ["log", "^\{,", "{"]
+    }
+
+    json {
+      source => "log"
+      target => "decoded_message"
+      skip_on_invalid_json => true
+    }
+  }
+
+  if ![decoded_message] and [message] =~ /^\{/ {
+    mutate {
+      replace => { "[@metadata][decoded_source_field]" => "message" }
       gsub => ["message", "^\{,", "{"]
     }
 
@@ -21,21 +35,48 @@ filter {
       target => "decoded_message"
       skip_on_invalid_json => true
     }
+  }
 
+  if [decoded_message] {
     ruby {
       code => '
         decoded = event.get("decoded_message")
         if decoded.is_a?(Hash)
           decoded.each do |key, value|
-            next if key == "@timestamp" || value.nil?
+            next if value.nil?
+            if key == "@timestamp"
+              event.set("[@metadata][decoded_timestamp]", value)
+              next
+            end
             event.set(key, value)
           end
           event.remove("decoded_message")
-          if event.get("[error][type]") == "json" && event.get("[error][field]") == "message"
+          event.set("[@metadata][decoded_success]", "true")
+          event.remove("log") if event.get("[@metadata][decoded_source_field]") == "log"
+          if event.get("[error][type]") == "json" && ["message", "log"].include?(event.get("[error][field]"))
             event.remove("error")
           end
         end
       '
+    }
+  }
+
+  if [log] and ![@metadata][decoded_success] {
+    if ![message] {
+      mutate {
+        add_field => { "message" => "%%{[log]}" }
+      }
+    }
+
+    mutate {
+      remove_field => ["log"]
+    }
+  }
+
+  if [@metadata][decoded_timestamp] {
+    date {
+      match => ["[@metadata][decoded_timestamp]", "ISO8601"]
+      target => "@timestamp"
     }
   }
 
