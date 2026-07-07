@@ -234,7 +234,19 @@ variable "alertmanager_slack_critical_webhook_ssm_parameter_name" {
 }
 
 variable "prometheus_additional_scrape_targets" {
-  description = "Additional host:port Prometheus scrape targets reachable from the observability host."
+  description = "Additional host:port Prometheus scrape targets reachable from the observability host. These are scraped as the ghostcache-api job for backwards compatibility."
+  type        = list(string)
+  default     = []
+}
+
+variable "prometheus_session_manager_scrape_targets" {
+  description = "Session manager host:port Prometheus scrape targets reachable from the observability host."
+  type        = list(string)
+  default     = []
+}
+
+variable "prometheus_cached_data_manager_scrape_targets" {
+  description = "Cached data manager host:port Prometheus scrape targets reachable from the observability host."
   type        = list(string)
   default     = []
 }

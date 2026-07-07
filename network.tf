@@ -4,10 +4,12 @@ data "aws_ssm_parameter" "redis_network" {
   name = each.value
 }
 
-data "aws_ssm_parameter" "redis_metrics" {
-  for_each = local.use_existing_network ? local.redis_metrics_parameter_names : {}
+data "aws_ssm_parameters_by_path" "redis_metrics" {
+  count = local.use_existing_network ? 1 : 0
 
-  name = each.value
+  path            = local.redis_metrics_parameter_path
+  recursive       = false
+  with_decryption = false
 }
 
 data "aws_vpc" "existing" {

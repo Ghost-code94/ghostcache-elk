@@ -26,3 +26,23 @@ scrape_configs:
           - ${target}
 %{ endfor ~}
 %{ endif ~}
+
+%{ if length(session_manager_scrape_targets) > 0 ~}
+  - job_name: ghostcache-session-manager
+    metrics_path: /metrics
+    static_configs:
+      - targets:
+%{ for target in session_manager_scrape_targets ~}
+          - ${target}
+%{ endfor ~}
+%{ endif ~}
+
+%{ if length(cached_data_manager_scrape_targets) > 0 ~}
+  - job_name: ghostcache-cached-data-manager
+    metrics_path: /metrics
+    static_configs:
+      - targets:
+%{ for target in cached_data_manager_scrape_targets ~}
+          - ${target}
+%{ endfor ~}
+%{ endif ~}
