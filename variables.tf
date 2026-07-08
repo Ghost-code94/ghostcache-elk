@@ -285,6 +285,30 @@ variable "prometheus_cached_data_manager_scrape_targets" {
   default     = []
 }
 
+variable "prometheus_video_transcoder_scrape_targets" {
+  description = "Video transcoder host:port Prometheus scrape targets reachable from the observability host."
+  type        = list(string)
+  default     = []
+}
+
+variable "prometheus_avatar_processor_scrape_targets" {
+  description = "Avatar processor host:port Prometheus scrape targets reachable from the observability host."
+  type        = list(string)
+  default     = []
+}
+
+variable "prometheus_image_processor_scrape_targets" {
+  description = "Image processor host:port Prometheus scrape targets reachable from the observability host."
+  type        = list(string)
+  default     = []
+}
+
+variable "prometheus_audio_transcoder_scrape_targets" {
+  description = "Audio transcoder host:port Prometheus scrape targets reachable from the observability host."
+  type        = list(string)
+  default     = []
+}
+
 variable "enable_alb_deletion_protection" {
   description = "Protect the public ALB from accidental Terraform deletion."
   type        = bool

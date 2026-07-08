@@ -188,8 +188,9 @@ production URLs resolved through the ALB and the ELK host private IP:
   `/browser-telemetry` through Nginx;
 - frontend browser traces post to `OTLP_HTTP_ENDPOINT`, exposed as
   `/otlp/v1/traces` through Nginx and the OTel Collector HTTP receiver;
-- API, session manager, and cached data manager traces should use
-  `OTLP_GRPC_ENDPOINT` from inside the VPC;
+- API, session manager, cached data manager, avatar processor, image processor,
+  audio transcoder, and video transcoder traces should use `OTLP_GRPC_ENDPOINT`
+  from inside the VPC, or `OTLP_HTTP_ENDPOINT` when the service emits OTLP HTTP;
 - operators can inspect traces in `JAEGER_URL`; Jaeger stores spans in
   Elasticsearch.
 
@@ -199,6 +200,20 @@ Collector receives OTLP over HTTP and gRPC, stamps the deployment environment,
 and exports traces to Jaeger. Prometheus scrapes the frontend collector, the
 OTel Collector, and the service targets imported from the REDIS SSM metrics
 contract.
+
+When `use_redis_network_from_ssm=true`, the stack auto-discovers these REDIS
+runtime metrics parameters when present:
+
+- `GHOSTCACHE_API_PROMETHEUS_TARGET`
+- `GHOSTCACHE_SESSION_MANAGER_PROMETHEUS_TARGET`
+- `GHOSTCACHE_CACHED_DATA_MANAGER_PROMETHEUS_TARGET`
+- `GHOSTCACHE_VIDEO_TRANSCODER_PROMETHEUS_TARGET`
+- `GHOSTCACHE_AVATAR_PROCESSOR_PROMETHEUS_TARGET`
+- `GHOSTCACHE_IMAGE_PROCESSOR_PROMETHEUS_TARGET`
+- `GHOSTCACHE_AUDIO_TRANSCODER_PROMETHEUS_TARGET`
+
+If REDIS has not published one of those parameters yet, set the matching
+`prometheus_*_scrape_targets` variable with one or more `host:port` targets.
 
 ## Sending a test event
 

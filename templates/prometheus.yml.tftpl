@@ -58,3 +58,43 @@ scrape_configs:
           - ${target}
 %{ endfor ~}
 %{ endif ~}
+
+%{ if length(video_transcoder_scrape_targets) > 0 ~}
+  - job_name: ghostcache-video-transcoder
+    metrics_path: /metrics
+    static_configs:
+      - targets:
+%{ for target in video_transcoder_scrape_targets ~}
+          - ${target}
+%{ endfor ~}
+%{ endif ~}
+
+%{ if length(avatar_processor_scrape_targets) > 0 ~}
+  - job_name: ghostcache-avatar-processor
+    metrics_path: /metrics
+    static_configs:
+      - targets:
+%{ for target in avatar_processor_scrape_targets ~}
+          - ${target}
+%{ endfor ~}
+%{ endif ~}
+
+%{ if length(image_processor_scrape_targets) > 0 ~}
+  - job_name: ghostcache-image-processor
+    metrics_path: /metrics
+    static_configs:
+      - targets:
+%{ for target in image_processor_scrape_targets ~}
+          - ${target}
+%{ endfor ~}
+%{ endif ~}
+
+%{ if length(audio_transcoder_scrape_targets) > 0 ~}
+  - job_name: ghostcache-audio-transcoder
+    metrics_path: /metrics
+    static_configs:
+      - targets:
+%{ for target in audio_transcoder_scrape_targets ~}
+          - ${target}
+%{ endfor ~}
+%{ endif ~}

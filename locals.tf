@@ -58,6 +58,7 @@ locals {
     "config/grafana/dashboards/ghostcache-manager-grpc-signals.json"     = "${path.module}/templates/grafana/dashboards/ghostcache-manager-grpc-signals.json"
     "config/grafana/dashboards/ghostcache-manager-runtime.json"          = "${path.module}/templates/grafana/dashboards/ghostcache-manager-runtime.json"
     "config/grafana/dashboards/ghostcache-manager-slo-error-budget.json" = "${path.module}/templates/grafana/dashboards/ghostcache-manager-slo-error-budget.json"
+    "config/grafana/dashboards/ghostcache-media-services-signals.json"   = "${path.module}/templates/grafana/dashboards/ghostcache-media-services-signals.json"
     "config/grafana/dashboards/ghostcache-route-performance.json"        = "${path.module}/templates/grafana/dashboards/ghostcache-route-performance.json"
     "config/grafana/dashboards/ghostcache-slo-error-budget.json"         = "${path.module}/templates/grafana/dashboards/ghostcache-slo-error-budget.json"
     "config/kibana/create-dashboards.sh"                                 = "${path.module}/templates/kibana/create-dashboards.sh"
@@ -76,6 +77,7 @@ locals {
     "config/grafana/dashboards/ghostcache-manager-grpc-signals.json"     = "application/json"
     "config/grafana/dashboards/ghostcache-manager-runtime.json"          = "application/json"
     "config/grafana/dashboards/ghostcache-manager-slo-error-budget.json" = "application/json"
+    "config/grafana/dashboards/ghostcache-media-services-signals.json"   = "application/json"
     "config/grafana/dashboards/ghostcache-route-performance.json"        = "application/json"
     "config/grafana/dashboards/ghostcache-slo-error-budget.json"         = "application/json"
     "config/kibana/create-dashboards.sh"                                 = "text/x-shellscript"
@@ -115,6 +117,10 @@ locals {
     additional_scrape_targets          = local.effective_prometheus_additional_scrape_targets
     session_manager_scrape_targets     = local.effective_prometheus_session_manager_scrape_targets
     cached_data_manager_scrape_targets = local.effective_prometheus_cached_data_manager_scrape_targets
+    video_transcoder_scrape_targets    = local.effective_prometheus_video_transcoder_scrape_targets
+    avatar_processor_scrape_targets    = local.effective_prometheus_avatar_processor_scrape_targets
+    image_processor_scrape_targets     = local.effective_prometheus_image_processor_scrape_targets
+    audio_transcoder_scrape_targets    = local.effective_prometheus_audio_transcoder_scrape_targets
   })
   grafana_datasources_content = file("${path.module}/templates/grafana-datasources.yml")
   runtime_asset_contents = {
@@ -166,5 +172,21 @@ locals {
   effective_prometheus_cached_data_manager_scrape_targets = distinct(compact(concat(
     var.prometheus_cached_data_manager_scrape_targets,
     local.use_existing_network ? [lookup(local.existing_runtime_metrics_parameter_values, "GHOSTCACHE_CACHED_DATA_MANAGER_PROMETHEUS_TARGET", "")] : []
+  )))
+  effective_prometheus_video_transcoder_scrape_targets = distinct(compact(concat(
+    var.prometheus_video_transcoder_scrape_targets,
+    local.use_existing_network ? [lookup(local.existing_runtime_metrics_parameter_values, "GHOSTCACHE_VIDEO_TRANSCODER_PROMETHEUS_TARGET", "")] : []
+  )))
+  effective_prometheus_avatar_processor_scrape_targets = distinct(compact(concat(
+    var.prometheus_avatar_processor_scrape_targets,
+    local.use_existing_network ? [lookup(local.existing_runtime_metrics_parameter_values, "GHOSTCACHE_AVATAR_PROCESSOR_PROMETHEUS_TARGET", "")] : []
+  )))
+  effective_prometheus_image_processor_scrape_targets = distinct(compact(concat(
+    var.prometheus_image_processor_scrape_targets,
+    local.use_existing_network ? [lookup(local.existing_runtime_metrics_parameter_values, "GHOSTCACHE_IMAGE_PROCESSOR_PROMETHEUS_TARGET", "")] : []
+  )))
+  effective_prometheus_audio_transcoder_scrape_targets = distinct(compact(concat(
+    var.prometheus_audio_transcoder_scrape_targets,
+    local.use_existing_network ? [lookup(local.existing_runtime_metrics_parameter_values, "GHOSTCACHE_AUDIO_TRANSCODER_PROMETHEUS_TARGET", "")] : []
   )))
 }

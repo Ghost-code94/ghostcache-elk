@@ -21,6 +21,13 @@ logstash_java_heap  = "1g"
 otel_collector_version = "0.114.0"
 jaeger_version         = "1.62.0"
 
+# Optional Prometheus scrape targets when they are not auto-discovered from the
+# REDIS runtime metrics SSM contract. Values must be reachable from the ELK host.
+# prometheus_video_transcoder_scrape_targets = ["video-transcoder.service.local:8080"]
+# prometheus_avatar_processor_scrape_targets = ["avatar-processor.service.local:8080"]
+# prometheus_image_processor_scrape_targets  = ["image-processor.service.local:8080"]
+# prometheus_audio_transcoder_scrape_targets = ["audio-transcoder.service.local:8080"]
+
 # Slack Alertmanager webhooks are read from SecureString SSM parameters at boot.
 # Override these only if you do not want the default /<name_prefix>/<environment>/elk/... paths.
 # alertmanager_slack_warning_webhook_ssm_parameter_name  = "/ghostcache/production/elk/ALERTMANAGER_SLACK_WARNING_WEBHOOK_URL"

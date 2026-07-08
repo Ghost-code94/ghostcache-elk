@@ -281,9 +281,37 @@ def build_grafana_dashboards():
     write_dashboard("ghostcache-manager-slo-error-budget.json", d)
 
 
+    media_jobs = 'job=~"ghostcache-video-transcoder|ghostcache-avatar-processor|ghostcache-image-processor|ghostcache-audio-transcoder"'
+    media_count = f'media_service_http_requests_total{{{media_jobs}}}'
+    media_duration_sum = f'media_service_http_request_duration_seconds_sum{{{media_jobs}}}'
+    media_duration_count = f'media_service_http_request_duration_seconds_count{{{media_jobs}}}'
+    media_error_ratio = f'sum(rate(media_service_http_requests_total{{{media_jobs},outcome="error"}}[5m])) / clamp_min(sum(rate({media_count}[5m])), 1)'
+    media_latency = f'sum(rate({media_duration_sum}[5m])) / clamp_min(sum(rate({media_duration_count}[5m])), 0.000001)'
+    media_processing_latency = f'sum(rate(media_service_processing_duration_seconds_sum{{{media_jobs}}}[5m])) / clamp_min(sum(rate(media_service_processing_duration_seconds_count{{{media_jobs}}}[5m])), 0.000001)'
+    d = base_dashboard("Ghostcache Media Services Signals", "ghostcache-media-services-signals", tags=["ghostcache", "elk", "media", "processors", "transcoders"])
+    d["panels"] = [
+        stat_panel(1, "Media Services Up", f'sum(up{{{media_jobs}}})', grid(0, 0, 4, 4), unit="none", decimals=0, thresholds_steps=[{"color": "red", "value": None}, {"color": "yellow", "value": 3}, {"color": "green", "value": 4}]),
+        stat_panel(2, "HTTP Request Rate", f'sum(rate({media_count}[1m]))', grid(4, 0, 5, 4), unit="reqps"),
+        stat_panel(3, "5xx Error Ratio", media_error_ratio, grid(9, 0, 5, 4), unit="percentunit", decimals=4, thresholds_steps=[{"color": "green", "value": None}, {"color": "yellow", "value": 0.01}, {"color": "red", "value": 0.05}]),
+        stat_panel(4, "Average HTTP Latency", media_latency, grid(14, 0, 5, 4), unit="s"),
+        stat_panel(5, "Average Processing Time", media_processing_latency, grid(19, 0, 5, 4), unit="s"),
+        timeseries_panel(6, "Request Rate by Service", f'sum by (job) (rate({media_count}[1m]))', grid(0, 4, 12, 8), unit="reqps"),
+        timeseries_panel(7, "Request Rate by Status Class", f'sum by (job, status_class) (rate({media_count}[1m]))', grid(12, 4, 12, 8), unit="reqps"),
+        timeseries_panel(8, "HTTP Latency by Service", f'sum by (job) (rate({media_duration_sum}[5m])) / clamp_min(sum by (job) (rate({media_duration_count}[5m])), 0.000001)', grid(0, 12, 12, 8), unit="s"),
+        timeseries_panel(9, "HTTP p95 Latency by Service", f'histogram_quantile(0.95, sum by (job, le) (rate(media_service_http_request_duration_seconds_bucket{{{media_jobs}}}[5m])))', grid(12, 12, 12, 8), unit="s"),
+        timeseries_panel(10, "Processing Duration by Operation", f'sum by (job, operation) (rate(media_service_processing_duration_seconds_sum{{{media_jobs}}}[5m])) / clamp_min(sum by (job, operation) (rate(media_service_processing_duration_seconds_count{{{media_jobs}}}[5m])), 0.000001)', grid(0, 20, 12, 8), unit="s"),
+        timeseries_panel(11, "Processing Errors", f'sum by (job, operation) (rate(media_service_processing_requests_total{{{media_jobs},outcome="error"}}[5m]))', grid(12, 20, 12, 8), unit="ops"),
+        table_panel(12, "Top Media HTTP Routes", f'topk(30, sum by (job, method, path, status, outcome) (rate({media_count}[5m])))', grid(0, 28, 12, 8)),
+        table_panel(13, "Processing Operations", f'topk(30, sum by (job, operation, outcome) (rate(media_service_processing_requests_total{{{media_jobs}}}[5m])))', grid(12, 28, 12, 8)),
+        timeseries_panel(14, "Response Body Bytes", f'sum by (job, path) (rate(media_service_http_response_body_bytes_sum{{{media_jobs}}}[5m]))', grid(0, 36, 12, 8), unit="Bps"),
+        timeseries_panel(15, "Process Uptime", f'media_service_process_uptime_seconds{{{media_jobs}}}', grid(12, 36, 12, 8), unit="s"),
+    ]
+    write_dashboard("ghostcache-media-services-signals.json", d)
+
+
 def write_prometheus_rules():
     PROM_RULES_FILE.parent.mkdir(parents=True, exist_ok=True)
-    PROM_RULES_FILE.write_text('''groups:
+    PROM_RULES_FILE.write_text(('''groups:
   - name: ghostcache-api
     interval: 30s
     rules:
@@ -474,7 +502,65 @@ def write_prometheus_rules():
         annotations:
           summary: Ghostcache frontend browser errors are elevated
           description: Browser clients are reporting JavaScript errors or unhandled rejections.
-''')
+
+  - name: ghostcache-media-services
+    interval: 30s
+    rules:
+      - record: ghostcache:media:http_requests:rate1m
+        expr: sum by (job) (rate(media_service_http_requests_total{job=~"ghostcache-video-transcoder|ghostcache-avatar-processor|ghostcache-image-processor|ghostcache-audio-transcoder"}[1m]))
+
+      - record: ghostcache:media:http_requests:rate5m
+        expr: sum by (job) (rate(media_service_http_requests_total{job=~"ghostcache-video-transcoder|ghostcache-avatar-processor|ghostcache-image-processor|ghostcache-audio-transcoder"}[5m]))
+
+      - record: ghostcache:media:http_error_ratio5m
+        expr: sum by (job) (rate(media_service_http_requests_total{job=~"ghostcache-video-transcoder|ghostcache-avatar-processor|ghostcache-image-processor|ghostcache-audio-transcoder",outcome="error"}[5m])) / clamp_min(sum by (job) (rate(media_service_http_requests_total{job=~"ghostcache-video-transcoder|ghostcache-avatar-processor|ghostcache-image-processor|ghostcache-audio-transcoder"}[5m])), 1)
+
+      - record: ghostcache:media:http_latency_seconds:avg5m
+        expr: sum by (job) (rate(media_service_http_request_duration_seconds_sum{job=~"ghostcache-video-transcoder|ghostcache-avatar-processor|ghostcache-image-processor|ghostcache-audio-transcoder"}[5m])) / clamp_min(sum by (job) (rate(media_service_http_request_duration_seconds_count{job=~"ghostcache-video-transcoder|ghostcache-avatar-processor|ghostcache-image-processor|ghostcache-audio-transcoder"}[5m])), 0.000001)
+
+      - record: ghostcache:media:processing_latency_seconds:avg5m
+        expr: sum by (job, operation) (rate(media_service_processing_duration_seconds_sum{job=~"ghostcache-video-transcoder|ghostcache-avatar-processor|ghostcache-image-processor|ghostcache-audio-transcoder"}[5m])) / clamp_min(sum by (job, operation) (rate(media_service_processing_duration_seconds_count{job=~"ghostcache-video-transcoder|ghostcache-avatar-processor|ghostcache-image-processor|ghostcache-audio-transcoder"}[5m])), 0.000001)
+
+      - record: ghostcache:media:processing_errors:rate5m
+        expr: sum by (job, operation) (rate(media_service_processing_requests_total{job=~"ghostcache-video-transcoder|ghostcache-avatar-processor|ghostcache-image-processor|ghostcache-audio-transcoder",outcome="error"}[5m]))
+
+      - alert: GhostcacheMediaServiceDown
+        expr: up{job=~"ghostcache-video-transcoder|ghostcache-avatar-processor|ghostcache-image-processor|ghostcache-audio-transcoder"} == 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: Ghostcache media service metrics endpoint is down
+          description: Prometheus cannot scrape one of the processor/transcoder metrics endpoints.
+
+      - alert: GhostcacheMediaServiceHigh5xxRatio
+        expr: ghostcache:media:http_error_ratio5m > 0.05
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: Ghostcache media service 5xx ratio is high
+          description: More than 5% of requests to a media service have returned 5xx responses over the last 5 minutes.
+
+      - alert: GhostcacheMediaServiceHighLatency
+        expr: ghostcache:media:http_latency_seconds:avg5m > 5
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: Ghostcache media service average latency is high
+          description: Average media service request latency has exceeded 5 seconds for 5 minutes.
+
+      - alert: GhostcacheMediaProcessingErrors
+        expr: ghostcache:media:processing_errors:rate5m > 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: Ghostcache media processing errors are occurring
+          description: A media processor or transcoder is reporting failed processing operations.
+
+''').rstrip() + "\n")
 
 
 def obj(kind, id_, attrs, refs=None):
@@ -540,6 +626,11 @@ def build_kibana_ndjson():
     objects += [vis_line_count("ghostcache-manager-redis-events-over-time", "Manager Redis Events Over Time", manager_redis_q), vis_metric_count("ghostcache-manager-redis-unavailable-total", "Manager Redis Unavailable Events", manager_redis_unavailable_q), vis_terms_table("ghostcache-manager-redis-events-by-service", "Manager Redis Events by Service", "service.name", manager_redis_q, size=10), vis_terms_table("ghostcache-manager-redis-readiness", "Manager Redis Readiness Values", "redis.connection.ready", manager_redis_q, size=10), vis_terms_table("ghostcache-manager-redis-log-levels", "Manager Redis Log Levels", "log.level", manager_redis_q, size=10), dash("ghostcache-manager-redis-dashboard", "Ghostcache Manager Redis Health", [("ghostcache-manager-redis-events-over-time", 0, 0, 18, 8), ("ghostcache-manager-redis-unavailable-total", 18, 0, 6, 8), ("ghostcache-manager-redis-events-by-service", 0, 8, 8, 10), ("ghostcache-manager-redis-readiness", 8, 8, 8, 10), ("ghostcache-manager-redis-log-levels", 16, 8, 8, 10)], "Redis readiness and connection health logs for manager services.")]
     redis_q = 'message: "Redis unavailable" or message: "redis" or message: "cache" or service.name: "cached-data-manager"'
     objects += [vis_line_count("ghostcache-redis-cache-events-over-time", "Redis and Cache Events Over Time", redis_q), vis_terms_table("ghostcache-redis-cache-by-service", "Redis/Cache Events by Service", "service.name", redis_q, size=10), vis_terms_table("ghostcache-cache-top-paths", "Cache-related API Paths", "url.path", 'message: "cache" or message: "cached"', size=15), vis_terms_table("ghostcache-redis-cache-loggers", "Redis/Cache Loggers", "log.logger", redis_q, size=15), dash("ghostcache-redis-cache-dashboard", "Ghostcache Redis and Cache Signals", [("ghostcache-redis-cache-events-over-time", 0, 0, 24, 8), ("ghostcache-redis-cache-by-service", 0, 8, 8, 10), ("ghostcache-cache-top-paths", 8, 8, 8, 10), ("ghostcache-redis-cache-loggers", 16, 8, 8, 10)], "Redis and cache-related events from structured logs.")]
+
+    media_q = 'service.name: "video-transcoder" or service.name: "avatar-processor" or service.name: "image-processor" or service.name: "audio-transcoder"'
+    media_http_q = '(' + media_q + ') and event.action: "http_request_completed"'
+    media_error_q = '(' + media_q + ') and (log.level: "error" or log.level: "warn" or http.response.status_code >= 500)'
+    objects += [vis_line_count("ghostcache-media-events-over-time", "Media Service Logs Over Time", media_q), vis_metric_count("ghostcache-media-error-total", "Media Warning/Error Events", media_error_q), vis_terms_table("ghostcache-media-events-by-service", "Media Logs by Service", "service.name", media_q, size=10), vis_terms_table("ghostcache-media-events-by-level", "Media Logs by Level", "log.level", media_q, size=10), vis_terms_table("ghostcache-media-http-statuses", "Media HTTP Status Codes", "http.response.status_code", media_http_q, size=12), vis_terms_table("ghostcache-media-http-paths", "Media HTTP Paths", "url.path", media_http_q, size=15), vis_terms_table("ghostcache-media-operations", "Media Operations", "media.operation", media_http_q, size=15), vis_terms_table("ghostcache-media-slowest-operations", "Slowest Media Operations", "media.operation", media_http_q, size=15, metric="avg", metric_field="event.duration"), dash("ghostcache-media-services-logs-dashboard", "Ghostcache Media Services", [("ghostcache-media-events-over-time", 0, 0, 18, 8), ("ghostcache-media-error-total", 18, 0, 6, 8), ("ghostcache-media-events-by-service", 0, 8, 8, 10), ("ghostcache-media-events-by-level", 8, 8, 8, 10), ("ghostcache-media-http-statuses", 16, 8, 8, 10), ("ghostcache-media-http-paths", 0, 18, 8, 10), ("ghostcache-media-operations", 8, 18, 8, 10), ("ghostcache-media-slowest-operations", 16, 18, 8, 10)], "Structured log insight for avatar/image processors and audio/video transcoders.")]
     KIBANA_FILE.parent.mkdir(parents=True, exist_ok=True)
     KIBANA_FILE.write_text("\n".join(json.dumps(o, separators=(",", ":")) for o in objects) + "\n")
 

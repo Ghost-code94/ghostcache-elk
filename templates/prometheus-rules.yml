@@ -189,3 +189,60 @@ groups:
         annotations:
           summary: Ghostcache frontend browser errors are elevated
           description: Browser clients are reporting JavaScript errors or unhandled rejections.
+
+  - name: ghostcache-media-services
+    interval: 30s
+    rules:
+      - record: ghostcache:media:http_requests:rate1m
+        expr: sum by (job) (rate(media_service_http_requests_total{job=~"ghostcache-video-transcoder|ghostcache-avatar-processor|ghostcache-image-processor|ghostcache-audio-transcoder"}[1m]))
+
+      - record: ghostcache:media:http_requests:rate5m
+        expr: sum by (job) (rate(media_service_http_requests_total{job=~"ghostcache-video-transcoder|ghostcache-avatar-processor|ghostcache-image-processor|ghostcache-audio-transcoder"}[5m]))
+
+      - record: ghostcache:media:http_error_ratio5m
+        expr: sum by (job) (rate(media_service_http_requests_total{job=~"ghostcache-video-transcoder|ghostcache-avatar-processor|ghostcache-image-processor|ghostcache-audio-transcoder",outcome="error"}[5m])) / clamp_min(sum by (job) (rate(media_service_http_requests_total{job=~"ghostcache-video-transcoder|ghostcache-avatar-processor|ghostcache-image-processor|ghostcache-audio-transcoder"}[5m])), 1)
+
+      - record: ghostcache:media:http_latency_seconds:avg5m
+        expr: sum by (job) (rate(media_service_http_request_duration_seconds_sum{job=~"ghostcache-video-transcoder|ghostcache-avatar-processor|ghostcache-image-processor|ghostcache-audio-transcoder"}[5m])) / clamp_min(sum by (job) (rate(media_service_http_request_duration_seconds_count{job=~"ghostcache-video-transcoder|ghostcache-avatar-processor|ghostcache-image-processor|ghostcache-audio-transcoder"}[5m])), 0.000001)
+
+      - record: ghostcache:media:processing_latency_seconds:avg5m
+        expr: sum by (job, operation) (rate(media_service_processing_duration_seconds_sum{job=~"ghostcache-video-transcoder|ghostcache-avatar-processor|ghostcache-image-processor|ghostcache-audio-transcoder"}[5m])) / clamp_min(sum by (job, operation) (rate(media_service_processing_duration_seconds_count{job=~"ghostcache-video-transcoder|ghostcache-avatar-processor|ghostcache-image-processor|ghostcache-audio-transcoder"}[5m])), 0.000001)
+
+      - record: ghostcache:media:processing_errors:rate5m
+        expr: sum by (job, operation) (rate(media_service_processing_requests_total{job=~"ghostcache-video-transcoder|ghostcache-avatar-processor|ghostcache-image-processor|ghostcache-audio-transcoder",outcome="error"}[5m]))
+
+      - alert: GhostcacheMediaServiceDown
+        expr: up{job=~"ghostcache-video-transcoder|ghostcache-avatar-processor|ghostcache-image-processor|ghostcache-audio-transcoder"} == 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: Ghostcache media service metrics endpoint is down
+          description: Prometheus cannot scrape one of the processor/transcoder metrics endpoints.
+
+      - alert: GhostcacheMediaServiceHigh5xxRatio
+        expr: ghostcache:media:http_error_ratio5m > 0.05
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: Ghostcache media service 5xx ratio is high
+          description: More than 5% of requests to a media service have returned 5xx responses over the last 5 minutes.
+
+      - alert: GhostcacheMediaServiceHighLatency
+        expr: ghostcache:media:http_latency_seconds:avg5m > 5
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: Ghostcache media service average latency is high
+          description: Average media service request latency has exceeded 5 seconds for 5 minutes.
+
+      - alert: GhostcacheMediaProcessingErrors
+        expr: ghostcache:media:processing_errors:rate5m > 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: Ghostcache media processing errors are occurring
+          description: A media processor or transcoder is reporting failed processing operations.
