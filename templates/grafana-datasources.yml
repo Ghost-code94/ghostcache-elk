@@ -35,3 +35,10 @@ datasources:
     editable: false
     jsonData:
       implementation: prometheus
+
+  - name: Jaeger
+    uid: jaeger
+    type: jaeger
+    access: proxy
+    url: http://jaeger:16686
+    editable: false

@@ -92,11 +92,63 @@ services:
       retries: 20
       start_period: 60s
 
+  jaeger:
+    image: jaegertracing/all-in-one:${jaeger_version}
+    restart: unless-stopped
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+      SPAN_STORAGE_TYPE: "elasticsearch"
+      ES_SERVER_URLS: "http://elasticsearch:9200"
+      ES_USERNAME: "elastic"
+      ES_PASSWORD: "$${ELASTIC_PASSWORD}"
+      ES_INDEX_PREFIX: "jaeger"
+    command:
+      - --query.base-path=/jaeger
+    networks: [elk]
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:${otel_collector_version}
+    restart: unless-stopped
+    depends_on:
+      jaeger:
+        condition: service_started
+    command: ["--config=/etc/otelcol/config.yaml"]
+    volumes:
+      - /opt/ghostcache-elk/config/otel-collector/config.yaml:/etc/otelcol/config.yaml:ro
+    ports:
+      - "4317:4317"
+      - "4318:4318"
+    networks: [elk]
+
+  frontend-telemetry:
+    build:
+      context: ./config/frontend-telemetry
+    restart: unless-stopped
+    depends_on:
+      logstash:
+        condition: service_started
+    environment:
+      APP_ENV: "${environment}"
+      FRONTEND_SERVICE_NAME: "ghostcache-frontend"
+      FRONTEND_TELEMETRY_PORT: "9103"
+      FRONTEND_TELEMETRY_ALLOWED_ORIGINS: "${frontend_telemetry_allowed_origins_csv}"
+      LOGSTASH_FORWARD_ENABLED: "true"
+      LOGSTASH_INGEST_URL: "http://logstash:8080"
+      LOGSTASH_TIMEOUT_SECONDS: "2"
+    networks: [elk]
+
   prometheus:
     image: prom/prometheus:v2.53.1
     restart: unless-stopped
     depends_on:
       alertmanager:
+        condition: service_started
+      frontend-telemetry:
+        condition: service_started
+      otel-collector:
         condition: service_started
     command:
       - --config.file=/etc/prometheus/prometheus.yml
@@ -128,6 +180,8 @@ services:
       elasticsearch:
         condition: service_healthy
       prometheus:
+        condition: service_started
+      jaeger:
         condition: service_started
     environment:
       GF_SECURITY_ADMIN_USER: "$${GRAFANA_ADMIN_USER}"
@@ -185,6 +239,9 @@ services:
       - kibana
       - grafana
       - logstash
+      - frontend-telemetry
+      - otel-collector
+      - jaeger
     ports:
       - "8080:8080"
     volumes:

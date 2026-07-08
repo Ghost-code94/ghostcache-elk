@@ -6,10 +6,20 @@ environment = "production"
 kibana_allowed_cidrs = ["203.0.113.10/32"]
 ingest_allowed_cidrs = ["0.0.0.0/0"]
 
+# Browser clients submit frontend logs, frontend metrics events, and OTLP HTTP traces
+# through public ELK proxy paths. Keep this broad only for public app telemetry.
+frontend_telemetry_allowed_cidrs = ["0.0.0.0/0"]
+frontend_telemetry_allowed_origins = [
+  "https://ghostcache.app",
+  "https://www.ghostcache.app",
+]
+
 instance_type       = "m7i.large"
 root_volume_size_gib = 200
 elastic_java_heap   = "2g"
 logstash_java_heap  = "1g"
+otel_collector_version = "0.114.0"
+jaeger_version         = "1.62.0"
 
 # Slack Alertmanager webhooks are read from SecureString SSM parameters at boot.
 # Override these only if you do not want the default /<name_prefix>/<environment>/elk/... paths.

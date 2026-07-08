@@ -6,21 +6,23 @@ AWS.
 ## Architecture
 
 ```text
-Internet log shippers and operators
+Internet log shippers, browser clients, app services, and operators
                  |
           HTTP 80 or HTTPS 443
                  |
-        AWS Application Load Balancer
+        AWS Application Load Balancer + WAF
                  |
-        private EC2 instance :8080
-                 |
-       Nginx reverse proxy container
-          |                    |
-       Kibana              /ingest
-          |                    |
-          +---- Elasticsearch--+
-                       |
-              encrypted gp3 EBS
+          private EC2 instance
+          |                   |
+   Nginx proxy :8080    OTLP :4317/:4318 from VPC services
+          |                   |
+  UI, /ingest, /browser-telemetry, /otlp, /jaeger
+          |                   |
+  Kibana, Grafana, Logstash, frontend telemetry, OTel Collector, Jaeger
+          |                   |
+       Elasticsearch <--------+
+          |
+  Prometheus and Alertmanager scrape metrics and send alerts
 ```
 
 The deployment includes:
@@ -28,14 +30,22 @@ The deployment includes:
 - a dedicated VPC with two public and two private subnets;
 - one NAT gateway for private-host image pulls and AWS API access;
 - one private Amazon Linux 2023 EC2 instance;
-- Docker Compose running Elasticsearch, Kibana, Logstash, and Nginx;
+- Docker Compose running Elasticsearch, Kibana, Logstash, Nginx, Prometheus,
+  Alertmanager, Grafana, Jaeger, OpenTelemetry Collector, and the frontend
+  telemetry collector;
 - an internet-facing ALB that works over HTTP without external DNS or
   certificates;
 - optional HTTPS using an existing ACM certificate;
-- an AWS WAF policy enforcing separate source networks for Kibana and `/ingest`;
+- an AWS WAF policy enforcing separate source networks for Kibana, Grafana,
+  `/ingest`, browser telemetry, and browser OTLP traces;
 - Basic authentication on `POST /ingest`;
-- Elasticsearch and Kibana built-in authentication;
+- CORS-restricted browser telemetry endpoints at `/browser-telemetry` and
+  `/otlp/v1/traces`;
+- private OTLP gRPC and HTTP listener ports for services inside the VPC;
+- Elasticsearch, Kibana, and Grafana authentication;
 - generated credentials stored in AWS Secrets Manager;
+- downstream observability endpoint contracts exported to AWS SSM Parameter
+  Store;
 - encrypted gp3 storage;
 - SSM Session Manager administration without SSH;
 - an encrypted S3 snapshot repository and daily Snapshot Lifecycle Management
@@ -141,6 +151,10 @@ parameter names are:
 - `/${name_prefix}/${environment}/elk/GRAFANA_URL`
 - `/${name_prefix}/${environment}/elk/GRAFANA_USERNAME`
 - `/${name_prefix}/${environment}/elk/GRAFANA_PASSWORD`
+- `/${name_prefix}/${environment}/elk/FRONTEND_TELEMETRY_URL`
+- `/${name_prefix}/${environment}/elk/OTLP_HTTP_ENDPOINT`
+- `/${name_prefix}/${environment}/elk/OTLP_GRPC_ENDPOINT`
+- `/${name_prefix}/${environment}/elk/JAEGER_URL`
 
 Alertmanager reads Slack webhook URLs from SecureString SSM parameters during
 host bootstrap. Create these parameters before applying or restarting the
@@ -164,6 +178,27 @@ expects SSM parameters to hold the current Kibana and ingest CIDR allowlists:
 
 - `/${name_prefix}/${environment}/elk/KIBANA_ALLOWED_CIDRS`
 - `/${name_prefix}/${environment}/elk/INGEST_ALLOWED_CIDRS`
+
+## Application telemetry integration
+
+The stack exports the same telemetry contract that worked locally, but with
+production URLs resolved through the ALB and the ELK host private IP:
+
+- frontend logs and browser metrics post to `FRONTEND_TELEMETRY_URL`, exposed as
+  `/browser-telemetry` through Nginx;
+- frontend browser traces post to `OTLP_HTTP_ENDPOINT`, exposed as
+  `/otlp/v1/traces` through Nginx and the OTel Collector HTTP receiver;
+- API, session manager, and cached data manager traces should use
+  `OTLP_GRPC_ENDPOINT` from inside the VPC;
+- operators can inspect traces in `JAEGER_URL`; Jaeger stores spans in
+  Elasticsearch.
+
+The frontend telemetry collector forwards browser log events into Logstash for
+Kibana and exposes browser metrics on `/metrics` for Prometheus. The OTel
+Collector receives OTLP over HTTP and gRPC, stamps the deployment environment,
+and exports traces to Jaeger. Prometheus scrapes the frontend collector, the
+OTel Collector, and the service targets imported from the REDIS SSM metrics
+contract.
 
 ## Sending a test event
 
@@ -246,6 +281,9 @@ relying on the stack for long-term retention.
 ## Security notes
 
 - Keep `kibana_allowed_cidrs` restricted to operator networks.
+- Keep WAF enabled when `frontend_telemetry_allowed_cidrs` is broad; the ALB
+  security group cannot path-filter public browser telemetry from operator UI
+  paths by itself.
 - Restrict `ingest_allowed_cidrs` when shipper egress addresses are stable.
 - Authentication remains mandatory even when CIDRs are restricted.
 - Do not expose Elasticsearch port 9200.

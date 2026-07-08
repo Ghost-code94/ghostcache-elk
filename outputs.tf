@@ -13,6 +13,26 @@ output "ingest_url" {
   value       = local.ingest_url
 }
 
+output "frontend_telemetry_url" {
+  description = "Public browser telemetry endpoint base URL."
+  value       = local.frontend_telemetry_url
+}
+
+output "otlp_http_endpoint" {
+  description = "Public OTLP HTTP traces endpoint for browser telemetry."
+  value       = local.otlp_http_endpoint
+}
+
+output "otlp_grpc_endpoint" {
+  description = "Private OTLP gRPC endpoint for services in the observability VPC."
+  value       = local.otlp_grpc_endpoint
+}
+
+output "jaeger_url" {
+  description = "Jaeger trace UI URL served through the shared ALB."
+  value       = local.jaeger_url
+}
+
 output "load_balancer_dns_name" {
   description = "Create a Cloudflare DNS record pointing the hostname to this ALB name."
   value       = try(aws_lb.this[0].dns_name, null)

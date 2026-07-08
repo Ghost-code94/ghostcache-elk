@@ -185,6 +185,40 @@ variable "grafana_allowed_cidrs" {
   }
 }
 
+variable "frontend_telemetry_allowed_cidrs" {
+  description = "IPv4 CIDRs allowed to submit browser telemetry to /browser-telemetry and /otlp. Use 0.0.0.0/0 for public browser clients, preferably with HTTPS enabled."
+  type        = list(string)
+  default     = ["0.0.0.0/0"]
+
+  validation {
+    condition     = alltrue([for cidr in var.frontend_telemetry_allowed_cidrs : can(cidrnetmask(cidr))])
+    error_message = "Every frontend telemetry access CIDR must be a valid IPv4 CIDR."
+  }
+}
+
+variable "frontend_telemetry_allowed_origins" {
+  description = "Browser origins allowed to POST frontend telemetry and OTLP HTTP traces through the public ELK proxy."
+  type        = list(string)
+  default     = ["https://ghostcache.app", "https://www.ghostcache.app", "http://localhost:3000", "http://127.0.0.1:3000"]
+
+  validation {
+    condition     = length(var.frontend_telemetry_allowed_origins) > 0
+    error_message = "At least one frontend telemetry allowed origin is required."
+  }
+}
+
+variable "otel_collector_version" {
+  description = "Pinned OpenTelemetry Collector Contrib image version."
+  type        = string
+  default     = "0.114.0"
+}
+
+variable "jaeger_version" {
+  description = "Pinned Jaeger all-in-one image version used for trace storage and query UI."
+  type        = string
+  default     = "1.62.0"
+}
+
 variable "ssh_allowed_cidrs" {
   description = "Optional IPv4 CIDRs allowed to SSH to the host. Prefer SSM and leave empty."
   type        = list(string)
@@ -258,7 +292,7 @@ variable "enable_alb_deletion_protection" {
 }
 
 variable "enable_waf" {
-  description = "Use AWS WAF to enforce separate source CIDRs for Kibana and /ingest."
+  description = "Use AWS WAF to enforce separate source CIDRs for Kibana, Grafana, log ingestion, browser telemetry, and browser OTLP traces."
   type        = bool
   default     = true
 }

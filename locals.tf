@@ -13,6 +13,10 @@ locals {
   default_kibana_url                                     = "http://localhost:5601"
   default_grafana_url                                    = "http://localhost:3000/grafana/"
   default_ingest_url                                     = "http://localhost:8080/ingest"
+  default_frontend_telemetry_url                         = "http://localhost:9103"
+  default_otlp_http_endpoint                             = "http://localhost:4318/v1/traces"
+  default_otlp_grpc_endpoint                             = "http://localhost:4317"
+  default_jaeger_url                                     = "http://localhost:16686"
   default_ingest_user                                    = "log_ingest"
   default_kibana_user                                    = "elastic"
   default_grafana_user                                   = "admin"
@@ -42,49 +46,69 @@ locals {
   dashboard_assets_bucket_name = "${substr(local.stack_name, 0, 42)}-assets-${data.aws_caller_identity.current.account_id}"
   dashboard_assets_prefix      = "dashboard-assets"
   dashboard_asset_files = {
-    "config/alertmanager.yml"                                         = "${path.module}/templates/alertmanager.yml"
-    "config/prometheus/rules/ghostcache.yml"                          = "${path.module}/templates/prometheus-rules.yml"
-    "config/grafana/provisioning/dashboards/dashboards.yml"           = "${path.module}/templates/grafana/provisioning/dashboards/dashboards.yml"
-    "config/grafana/dashboards/ghostcache-api-golden-signals.json"    = "${path.module}/templates/grafana/dashboards/ghostcache-api-golden-signals.json"
-    "config/grafana/dashboards/ghostcache-api-overview.json"          = "${path.module}/templates/grafana/dashboards/ghostcache-api-overview.json"
-    "config/grafana/dashboards/ghostcache-cache-session-signals.json" = "${path.module}/templates/grafana/dashboards/ghostcache-cache-session-signals.json"
-    "config/grafana/dashboards/ghostcache-jvm-runtime.json"           = "${path.module}/templates/grafana/dashboards/ghostcache-jvm-runtime.json"
-    "config/grafana/dashboards/ghostcache-logs-overview.json"         = "${path.module}/templates/grafana/dashboards/ghostcache-logs-overview.json"
-    "config/grafana/dashboards/ghostcache-route-performance.json"     = "${path.module}/templates/grafana/dashboards/ghostcache-route-performance.json"
-    "config/grafana/dashboards/ghostcache-slo-error-budget.json"      = "${path.module}/templates/grafana/dashboards/ghostcache-slo-error-budget.json"
-    "config/kibana/create-dashboards.sh"                              = "${path.module}/templates/kibana/create-dashboards.sh"
-    "config/kibana/ghostcache-dashboards.ndjson"                      = "${path.module}/templates/kibana/ghostcache-dashboards.ndjson"
+    "config/alertmanager.yml"                                            = "${path.module}/templates/alertmanager.yml"
+    "config/prometheus/rules/ghostcache.yml"                             = "${path.module}/templates/prometheus-rules.yml"
+    "config/grafana/provisioning/dashboards/dashboards.yml"              = "${path.module}/templates/grafana/provisioning/dashboards/dashboards.yml"
+    "config/grafana/dashboards/ghostcache-api-golden-signals.json"       = "${path.module}/templates/grafana/dashboards/ghostcache-api-golden-signals.json"
+    "config/grafana/dashboards/ghostcache-api-overview.json"             = "${path.module}/templates/grafana/dashboards/ghostcache-api-overview.json"
+    "config/grafana/dashboards/ghostcache-cache-session-signals.json"    = "${path.module}/templates/grafana/dashboards/ghostcache-cache-session-signals.json"
+    "config/grafana/dashboards/ghostcache-frontend-browser-signals.json" = "${path.module}/templates/grafana/dashboards/ghostcache-frontend-browser-signals.json"
+    "config/grafana/dashboards/ghostcache-jvm-runtime.json"              = "${path.module}/templates/grafana/dashboards/ghostcache-jvm-runtime.json"
+    "config/grafana/dashboards/ghostcache-logs-overview.json"            = "${path.module}/templates/grafana/dashboards/ghostcache-logs-overview.json"
+    "config/grafana/dashboards/ghostcache-manager-grpc-signals.json"     = "${path.module}/templates/grafana/dashboards/ghostcache-manager-grpc-signals.json"
+    "config/grafana/dashboards/ghostcache-manager-runtime.json"          = "${path.module}/templates/grafana/dashboards/ghostcache-manager-runtime.json"
+    "config/grafana/dashboards/ghostcache-manager-slo-error-budget.json" = "${path.module}/templates/grafana/dashboards/ghostcache-manager-slo-error-budget.json"
+    "config/grafana/dashboards/ghostcache-route-performance.json"        = "${path.module}/templates/grafana/dashboards/ghostcache-route-performance.json"
+    "config/grafana/dashboards/ghostcache-slo-error-budget.json"         = "${path.module}/templates/grafana/dashboards/ghostcache-slo-error-budget.json"
+    "config/kibana/create-dashboards.sh"                                 = "${path.module}/templates/kibana/create-dashboards.sh"
+    "config/kibana/ghostcache-dashboards.ndjson"                         = "${path.module}/templates/kibana/ghostcache-dashboards.ndjson"
   }
   dashboard_asset_content_types = {
-    "config/alertmanager.yml"                                         = "application/x-yaml"
-    "config/prometheus/rules/ghostcache.yml"                          = "application/x-yaml"
-    "config/grafana/provisioning/dashboards/dashboards.yml"           = "application/x-yaml"
-    "config/grafana/dashboards/ghostcache-api-golden-signals.json"    = "application/json"
-    "config/grafana/dashboards/ghostcache-api-overview.json"          = "application/json"
-    "config/grafana/dashboards/ghostcache-cache-session-signals.json" = "application/json"
-    "config/grafana/dashboards/ghostcache-jvm-runtime.json"           = "application/json"
-    "config/grafana/dashboards/ghostcache-logs-overview.json"         = "application/json"
-    "config/grafana/dashboards/ghostcache-route-performance.json"     = "application/json"
-    "config/grafana/dashboards/ghostcache-slo-error-budget.json"      = "application/json"
-    "config/kibana/create-dashboards.sh"                              = "text/x-shellscript"
-    "config/kibana/ghostcache-dashboards.ndjson"                      = "application/x-ndjson"
+    "config/alertmanager.yml"                                            = "application/x-yaml"
+    "config/prometheus/rules/ghostcache.yml"                             = "application/x-yaml"
+    "config/grafana/provisioning/dashboards/dashboards.yml"              = "application/x-yaml"
+    "config/grafana/dashboards/ghostcache-api-golden-signals.json"       = "application/json"
+    "config/grafana/dashboards/ghostcache-api-overview.json"             = "application/json"
+    "config/grafana/dashboards/ghostcache-cache-session-signals.json"    = "application/json"
+    "config/grafana/dashboards/ghostcache-frontend-browser-signals.json" = "application/json"
+    "config/grafana/dashboards/ghostcache-jvm-runtime.json"              = "application/json"
+    "config/grafana/dashboards/ghostcache-logs-overview.json"            = "application/json"
+    "config/grafana/dashboards/ghostcache-manager-grpc-signals.json"     = "application/json"
+    "config/grafana/dashboards/ghostcache-manager-runtime.json"          = "application/json"
+    "config/grafana/dashboards/ghostcache-manager-slo-error-budget.json" = "application/json"
+    "config/grafana/dashboards/ghostcache-route-performance.json"        = "application/json"
+    "config/grafana/dashboards/ghostcache-slo-error-budget.json"         = "application/json"
+    "config/kibana/create-dashboards.sh"                                 = "text/x-shellscript"
+    "config/kibana/ghostcache-dashboards.ndjson"                         = "application/x-ndjson"
   }
 
-  kibana_url  = local.elk_runtime_enabled ? "${local.public_scheme}://${var.hostname != "" ? var.hostname : aws_lb.this[0].dns_name}" : local.default_kibana_url
-  grafana_url = local.elk_runtime_enabled ? "${local.public_scheme}://${var.hostname != "" ? var.hostname : aws_lb.this[0].dns_name}/grafana/" : local.default_grafana_url
-  ingest_url  = local.elk_runtime_enabled ? "${local.public_scheme}://${var.hostname != "" ? var.hostname : aws_lb.this[0].dns_name}/ingest" : local.default_ingest_url
+  kibana_url             = local.elk_runtime_enabled ? "${local.public_scheme}://${var.hostname != "" ? var.hostname : aws_lb.this[0].dns_name}" : local.default_kibana_url
+  grafana_url            = local.elk_runtime_enabled ? "${local.public_scheme}://${var.hostname != "" ? var.hostname : aws_lb.this[0].dns_name}/grafana/" : local.default_grafana_url
+  ingest_url             = local.elk_runtime_enabled ? "${local.public_scheme}://${var.hostname != "" ? var.hostname : aws_lb.this[0].dns_name}/ingest" : local.default_ingest_url
+  frontend_telemetry_url = local.elk_runtime_enabled ? "${local.public_scheme}://${var.hostname != "" ? var.hostname : aws_lb.this[0].dns_name}/browser-telemetry" : local.default_frontend_telemetry_url
+  otlp_http_endpoint     = local.elk_runtime_enabled ? "${local.public_scheme}://${var.hostname != "" ? var.hostname : aws_lb.this[0].dns_name}/otlp/v1/traces" : local.default_otlp_http_endpoint
+  otlp_grpc_endpoint     = local.elk_runtime_enabled ? "http://${aws_instance.elk[0].private_ip}:4317" : local.default_otlp_grpc_endpoint
+  jaeger_url             = local.elk_runtime_enabled ? "${local.public_scheme}://${var.hostname != "" ? var.hostname : aws_lb.this[0].dns_name}/jaeger/" : local.default_jaeger_url
 
   compose_content = templatefile("${path.module}/templates/docker-compose.yml.tftpl", {
-    elastic_stack_version     = var.elastic_stack_version
-    alertmanager_version      = var.alertmanager_version
-    elastic_java_heap         = var.elastic_java_heap
-    logstash_java_heap        = var.logstash_java_heap
-    snapshot_bucket_name      = local.snapshot_bucket_name
-    prometheus_retention_time = var.prometheus_retention_time
+    elastic_stack_version                  = var.elastic_stack_version
+    alertmanager_version                   = var.alertmanager_version
+    elastic_java_heap                      = var.elastic_java_heap
+    logstash_java_heap                     = var.logstash_java_heap
+    snapshot_bucket_name                   = local.snapshot_bucket_name
+    prometheus_retention_time              = var.prometheus_retention_time
+    otel_collector_version                 = var.otel_collector_version
+    jaeger_version                         = var.jaeger_version
+    environment                            = var.environment
+    frontend_telemetry_allowed_origins_csv = join(",", var.frontend_telemetry_allowed_origins)
   })
 
   logstash_pipeline_content = templatefile("${path.module}/templates/logstash.conf.tftpl", {
     environment = var.environment
+  })
+  otel_collector_config_content = templatefile("${path.module}/templates/otel-collector/config.yaml.tftpl", {
+    environment                        = var.environment
+    frontend_telemetry_allowed_origins = var.frontend_telemetry_allowed_origins
   })
   nginx_content = file("${path.module}/templates/nginx.conf")
   prometheus_content = templatefile("${path.module}/templates/prometheus.yml.tftpl", {
@@ -94,18 +118,24 @@ locals {
   })
   grafana_datasources_content = file("${path.module}/templates/grafana-datasources.yml")
   runtime_asset_contents = {
-    "docker-compose.yml"             = local.compose_content
-    "config/logstash.conf"           = local.logstash_pipeline_content
-    "config/nginx.conf"              = local.nginx_content
-    "config/prometheus.yml"          = local.prometheus_content
-    "config/grafana-datasources.yml" = local.grafana_datasources_content
+    "docker-compose.yml"                   = local.compose_content
+    "config/logstash.conf"                 = local.logstash_pipeline_content
+    "config/nginx.conf"                    = local.nginx_content
+    "config/prometheus.yml"                = local.prometheus_content
+    "config/grafana-datasources.yml"       = local.grafana_datasources_content
+    "config/otel-collector/config.yaml"    = local.otel_collector_config_content
+    "config/frontend-telemetry/Dockerfile" = file("${path.module}/templates/frontend-telemetry/Dockerfile")
+    "config/frontend-telemetry/server.py"  = file("${path.module}/templates/frontend-telemetry/server.py")
   }
   runtime_asset_content_types = {
-    "docker-compose.yml"             = "application/x-yaml"
-    "config/logstash.conf"           = "text/plain"
-    "config/nginx.conf"              = "text/plain"
-    "config/prometheus.yml"          = "application/x-yaml"
-    "config/grafana-datasources.yml" = "application/x-yaml"
+    "docker-compose.yml"                   = "application/x-yaml"
+    "config/logstash.conf"                 = "text/plain"
+    "config/nginx.conf"                    = "text/plain"
+    "config/prometheus.yml"                = "application/x-yaml"
+    "config/grafana-datasources.yml"       = "application/x-yaml"
+    "config/otel-collector/config.yaml"    = "application/x-yaml"
+    "config/frontend-telemetry/Dockerfile" = "text/plain"
+    "config/frontend-telemetry/server.py"  = "text/x-python"
   }
 
   dedicated_vpc_id             = try(aws_vpc.this[0].id, null)

@@ -28,6 +28,16 @@ resource "aws_wafv2_ip_set" "grafana" {
   addresses          = local.effective_grafana_allowed_cidrs
 }
 
+resource "aws_wafv2_ip_set" "frontend_telemetry" {
+  count = local.elk_runtime_enabled && var.enable_waf ? 1 : 0
+
+  name               = "${local.stack_name}-frontend-telemetry"
+  description        = "Networks allowed to submit browser telemetry and OTLP HTTP traces"
+  scope              = "REGIONAL"
+  ip_address_version = "IPV4"
+  addresses          = var.frontend_telemetry_allowed_cidrs
+}
+
 resource "aws_wafv2_web_acl" "this" {
   count = local.elk_runtime_enabled && var.enable_waf ? 1 : 0
 
@@ -81,6 +91,67 @@ resource "aws_wafv2_web_acl" "this" {
   }
 
   rule {
+    name     = "AllowBrowserTelemetry"
+    priority = 15
+
+    action {
+      allow {}
+    }
+
+    statement {
+      and_statement {
+        statement {
+          or_statement {
+            statement {
+              byte_match_statement {
+                positional_constraint = "STARTS_WITH"
+                search_string         = "/browser-telemetry"
+
+                field_to_match {
+                  uri_path {}
+                }
+
+                text_transformation {
+                  priority = 0
+                  type     = "NONE"
+                }
+              }
+            }
+
+            statement {
+              byte_match_statement {
+                positional_constraint = "STARTS_WITH"
+                search_string         = "/otlp"
+
+                field_to_match {
+                  uri_path {}
+                }
+
+                text_transformation {
+                  priority = 0
+                  type     = "NONE"
+                }
+              }
+            }
+          }
+        }
+
+        statement {
+          ip_set_reference_statement {
+            arn = aws_wafv2_ip_set.frontend_telemetry[0].arn
+          }
+        }
+      }
+    }
+
+    visibility_config {
+      cloudwatch_metrics_enabled = true
+      metric_name                = "${local.stack_name}-frontend-telemetry"
+      sampled_requests_enabled   = true
+    }
+  }
+
+  rule {
     name     = "AllowKibana"
     priority = 20
 
@@ -120,6 +191,38 @@ resource "aws_wafv2_web_acl" "this" {
                   byte_match_statement {
                     positional_constraint = "STARTS_WITH"
                     search_string         = "/grafana"
+
+                    field_to_match {
+                      uri_path {}
+                    }
+
+                    text_transformation {
+                      priority = 0
+                      type     = "NONE"
+                    }
+                  }
+                }
+
+                statement {
+                  byte_match_statement {
+                    positional_constraint = "STARTS_WITH"
+                    search_string         = "/browser-telemetry"
+
+                    field_to_match {
+                      uri_path {}
+                    }
+
+                    text_transformation {
+                      priority = 0
+                      type     = "NONE"
+                    }
+                  }
+                }
+
+                statement {
+                  byte_match_statement {
+                    positional_constraint = "STARTS_WITH"
+                    search_string         = "/otlp"
 
                     field_to_match {
                       uri_path {}

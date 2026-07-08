@@ -1,0 +1,41 @@
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+        cors:
+          allowed_origins:
+%{ for origin in frontend_telemetry_allowed_origins ~}
+            - ${origin}
+%{ endfor ~}
+          allowed_headers:
+            - content-type
+            - traceparent
+            - tracestate
+
+processors:
+  batch:
+    timeout: 1s
+  resource/ghostcache:
+    attributes:
+      - key: deployment.environment
+        value: ${environment}
+        action: upsert
+
+exporters:
+  otlp/jaeger:
+    endpoint: jaeger:4317
+    tls:
+      insecure: true
+
+service:
+  telemetry:
+    metrics:
+      address: 0.0.0.0:8888
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [resource/ghostcache, batch]
+      exporters: [otlp/jaeger]
