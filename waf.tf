@@ -1,3 +1,24 @@
+locals {
+  # AWS WAF IP sets reject 0.0.0.0/0, so represent all IPv4 as two /1 ranges.
+  waf_all_ipv4_cidrs = ["0.0.0.0/1", "128.0.0.0/1"]
+  waf_kibana_allowed_cidrs = distinct(flatten([
+    for cidr in var.kibana_allowed_cidrs :
+    cidr == "0.0.0.0/0" ? local.waf_all_ipv4_cidrs : [cidr]
+  ]))
+  waf_ingest_allowed_cidrs = distinct(flatten([
+    for cidr in var.ingest_allowed_cidrs :
+    cidr == "0.0.0.0/0" ? local.waf_all_ipv4_cidrs : [cidr]
+  ]))
+  waf_grafana_allowed_cidrs = distinct(flatten([
+    for cidr in local.effective_grafana_allowed_cidrs :
+    cidr == "0.0.0.0/0" ? local.waf_all_ipv4_cidrs : [cidr]
+  ]))
+  waf_frontend_telemetry_allowed_cidrs = distinct(flatten([
+    for cidr in var.frontend_telemetry_allowed_cidrs :
+    cidr == "0.0.0.0/0" ? local.waf_all_ipv4_cidrs : [cidr]
+  ]))
+}
+
 resource "aws_wafv2_ip_set" "kibana" {
   count = local.elk_runtime_enabled && var.enable_waf ? 1 : 0
 
@@ -5,7 +26,7 @@ resource "aws_wafv2_ip_set" "kibana" {
   description        = "Networks allowed to access the Kibana user interface"
   scope              = "REGIONAL"
   ip_address_version = "IPV4"
-  addresses          = var.kibana_allowed_cidrs
+  addresses          = local.waf_kibana_allowed_cidrs
 }
 
 resource "aws_wafv2_ip_set" "ingest" {
@@ -15,7 +36,7 @@ resource "aws_wafv2_ip_set" "ingest" {
   description        = "Networks allowed to submit logs to the ingestion endpoint"
   scope              = "REGIONAL"
   ip_address_version = "IPV4"
-  addresses          = var.ingest_allowed_cidrs
+  addresses          = local.waf_ingest_allowed_cidrs
 }
 
 resource "aws_wafv2_ip_set" "grafana" {
@@ -25,7 +46,7 @@ resource "aws_wafv2_ip_set" "grafana" {
   description        = "Networks allowed to access the Grafana user interface"
   scope              = "REGIONAL"
   ip_address_version = "IPV4"
-  addresses          = local.effective_grafana_allowed_cidrs
+  addresses          = local.waf_grafana_allowed_cidrs
 }
 
 resource "aws_wafv2_ip_set" "frontend_telemetry" {
@@ -35,7 +56,7 @@ resource "aws_wafv2_ip_set" "frontend_telemetry" {
   description        = "Networks allowed to submit browser telemetry and OTLP HTTP traces"
   scope              = "REGIONAL"
   ip_address_version = "IPV4"
-  addresses          = var.frontend_telemetry_allowed_cidrs
+  addresses          = local.waf_frontend_telemetry_allowed_cidrs
 }
 
 resource "aws_wafv2_web_acl" "this" {
