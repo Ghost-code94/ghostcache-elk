@@ -98,3 +98,23 @@ scrape_configs:
           - ${target}
 %{ endfor ~}
 %{ endif ~}
+
+%{ if length(mindmap_ops_scrape_targets) > 0 ~}
+  - job_name: ghostcache-mindmap-ops
+    metrics_path: /metrics
+    static_configs:
+      - targets:
+%{ for target in mindmap_ops_scrape_targets ~}
+          - ${target}
+%{ endfor ~}
+%{ endif ~}
+
+%{ if length(openai_codex_scrape_targets) > 0 ~}
+  - job_name: ghostcache-openai-codex
+    metrics_path: /metrics
+    static_configs:
+      - targets:
+%{ for target in openai_codex_scrape_targets ~}
+          - ${target}
+%{ endfor ~}
+%{ endif ~}

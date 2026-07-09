@@ -309,6 +309,37 @@ def build_grafana_dashboards():
     write_dashboard("ghostcache-media-services-signals.json", d)
 
 
+    mindmap_job = 'job="ghostcache-mindmap-ops"'
+    codex_job = 'job="ghostcache-openai-codex"'
+    mindmap_count = f'grpc_server_requests_total{{{mindmap_job}}}'
+    mindmap_sum = f'grpc_server_request_duration_seconds_sum{{{mindmap_job}}}'
+    mindmap_duration_count = f'grpc_server_request_duration_seconds_count{{{mindmap_job}}}'
+    codex_count = f'codex_gateway_http_requests_total{{{codex_job},path!="/metrics"}}'
+    codex_sum = f'codex_gateway_http_request_duration_seconds_sum{{{codex_job},path!="/metrics"}}'
+    codex_duration_count = f'codex_gateway_http_request_duration_seconds_count{{{codex_job},path!="/metrics"}}'
+    codex_error_ratio = f'sum(rate(codex_gateway_http_requests_total{{{codex_job},outcome="error",path!="/metrics"}}[5m])) / clamp_min(sum(rate({codex_count}[5m])), 1)'
+    d = base_dashboard("Ghostcache Mindmap and Codex Signals", "ghostcache-mindmap-codex-signals", tags=["ghostcache", "elk", "mindmap", "codex", "ai"])
+    d["panels"] = [
+        stat_panel(1, "Mindmap Ops Up", f'up{{{mindmap_job}}}', grid(0, 0, 4, 4), unit="none", decimals=0, thresholds_steps=[{"color": "red", "value": None}, {"color": "green", "value": 1}]),
+        stat_panel(2, "OpenAI Codex Up", f'up{{{codex_job}}}', grid(4, 0, 4, 4), unit="none", decimals=0, thresholds_steps=[{"color": "red", "value": None}, {"color": "green", "value": 1}]),
+        stat_panel(3, "Mindmap gRPC Rate", f'sum(rate({mindmap_count}[1m]))', grid(8, 0, 5, 4), unit="reqps"),
+        stat_panel(4, "Codex HTTP Rate", f'sum(rate({codex_count}[1m]))', grid(13, 0, 5, 4), unit="reqps"),
+        stat_panel(5, "Codex Error Ratio", codex_error_ratio, grid(18, 0, 6, 4), unit="percentunit", decimals=4, thresholds_steps=[{"color": "green", "value": None}, {"color": "yellow", "value": 0.02}, {"color": "red", "value": 0.05}]),
+        timeseries_panel(6, "Mindmap gRPC Request Rate", f'sum by (rpc_service, rpc_method, grpc_status) (rate({mindmap_count}[1m]))', grid(0, 4, 12, 8), unit="reqps"),
+        timeseries_panel(7, "Mindmap gRPC Latency", f'sum by (rpc_method) (rate({mindmap_sum}[5m])) / clamp_min(sum by (rpc_method) (rate({mindmap_duration_count}[5m])), 0.000001)', grid(12, 4, 12, 8), unit="s"),
+        timeseries_panel(8, "Codex HTTP Request Rate", f'sum by (path, status_class, outcome) (rate({codex_count}[1m]))', grid(0, 12, 12, 8), unit="reqps"),
+        timeseries_panel(9, "Codex HTTP Latency", [(f'sum(rate({codex_sum}[5m])) / clamp_min(sum(rate({codex_duration_count}[5m])), 0.000001)', "avg"), (f'histogram_quantile(0.95, sum by (le) (rate(codex_gateway_http_request_duration_seconds_bucket{{{codex_job},path!="/metrics"}}[5m])))', "p95")], grid(12, 12, 12, 8), unit="s"),
+        timeseries_panel(10, "Mindmap Redis Readiness", f'redis_connection_ready{{{mindmap_job}}}', grid(0, 20, 8, 8), unit="none"),
+        timeseries_panel(11, "Mindmap JVM Heap", f'sum(jvm_memory_used_bytes{{{mindmap_job},area="heap"}}) / clamp_min(sum(jvm_memory_max_bytes{{{mindmap_job},area="heap"}}), 1)', grid(8, 20, 8, 8), unit="percentunit"),
+        timeseries_panel(12, "Codex Runs", f'sum by (mode, outcome) (rate(codex_gateway_codex_runs_total{{{codex_job}}}[5m]))', grid(16, 20, 8, 8), unit="ops"),
+        timeseries_panel(13, "AAC Executions", f'sum by (status) (rate(codex_gateway_aac_executions_total{{{codex_job}}}[5m]))', grid(0, 28, 8, 8), unit="ops"),
+        timeseries_panel(14, "Codex Active Sessions", f'codex_gateway_active_sessions{{{codex_job}}}', grid(8, 28, 8, 8), unit="short"),
+        timeseries_panel(15, "Runtime Memory", [(f'codex_gateway_nodejs_heap_used_bytes{{{codex_job}}}', "codex heap"), (f'codex_gateway_nodejs_rss_bytes{{{codex_job}}}', "codex rss"), (f'jvm_memory_used_bytes{{{mindmap_job}}}', "mindmap jvm")], grid(16, 28, 8, 8), unit="bytes"),
+        table_panel(16, "Mindmap gRPC Methods", f'topk(30, sum by (rpc_service, rpc_method, grpc_status, outcome) (rate({mindmap_count}[5m])))', grid(0, 36, 12, 8)),
+        table_panel(17, "Codex HTTP Routes", f'topk(30, sum by (method, path, status, outcome) (rate({codex_count}[5m])))', grid(12, 36, 12, 8)),
+    ]
+    write_dashboard("ghostcache-mindmap-codex-signals.json", d)
+
 def write_prometheus_rules():
     PROM_RULES_FILE.parent.mkdir(parents=True, exist_ok=True)
     PROM_RULES_FILE.write_text(('''groups:
@@ -560,6 +591,88 @@ def write_prometheus_rules():
           summary: Ghostcache media processing errors are occurring
           description: A media processor or transcoder is reporting failed processing operations.
 
+
+  - name: ghostcache-mindmap-codex
+    interval: 30s
+    rules:
+      - record: ghostcache:mindmap:grpc_requests:rate5m
+        expr: sum by (job, rpc_method) (rate(grpc_server_requests_total{job="ghostcache-mindmap-ops"}[5m]))
+
+      - record: ghostcache:mindmap:grpc_error_ratio5m
+        expr: sum(rate(grpc_server_requests_total{job="ghostcache-mindmap-ops",outcome="error"}[5m])) / clamp_min(sum(rate(grpc_server_requests_total{job="ghostcache-mindmap-ops"}[5m])), 1)
+
+      - record: ghostcache:mindmap:grpc_latency_seconds:avg5m
+        expr: sum(rate(grpc_server_request_duration_seconds_sum{job="ghostcache-mindmap-ops"}[5m])) / clamp_min(sum(rate(grpc_server_request_duration_seconds_count{job="ghostcache-mindmap-ops"}[5m])), 0.000001)
+
+      - record: ghostcache:mindmap:redis_ready
+        expr: min(redis_connection_ready{job="ghostcache-mindmap-ops"})
+
+      - record: ghostcache:codex:http_requests:rate5m
+        expr: sum by (path, status_class, outcome) (rate(codex_gateway_http_requests_total{job="ghostcache-openai-codex",path!="/metrics"}[5m]))
+
+      - record: ghostcache:codex:http_error_ratio5m
+        expr: sum(rate(codex_gateway_http_requests_total{job="ghostcache-openai-codex",outcome="error",path!="/metrics"}[5m])) / clamp_min(sum(rate(codex_gateway_http_requests_total{job="ghostcache-openai-codex",path!="/metrics"}[5m])), 1)
+
+      - record: ghostcache:codex:http_latency_seconds:avg5m
+        expr: sum(rate(codex_gateway_http_request_duration_seconds_sum{job="ghostcache-openai-codex",path!="/metrics"}[5m])) / clamp_min(sum(rate(codex_gateway_http_request_duration_seconds_count{job="ghostcache-openai-codex",path!="/metrics"}[5m])), 0.000001)
+
+      - record: ghostcache:codex:runs:rate5m
+        expr: sum by (mode, outcome) (rate(codex_gateway_codex_runs_total{job="ghostcache-openai-codex"}[5m]))
+
+      - alert: GhostcacheMindmapOpsDown
+        expr: up{job="ghostcache-mindmap-ops"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: Ghostcache mindmap-ops metrics endpoint is down
+          description: Prometheus cannot scrape the mindmap-ops metrics endpoint.
+
+      - alert: GhostcacheMindmapOpsHighGrpcErrorRatio
+        expr: ghostcache:mindmap:grpc_error_ratio5m > 0.05
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: Ghostcache mindmap-ops gRPC error ratio is high
+          description: More than 5% of mindmap-ops gRPC requests have failed over the last 5 minutes.
+
+      - alert: GhostcacheMindmapRedisUnavailable
+        expr: ghostcache:mindmap:redis_ready == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: Ghostcache mindmap-ops Redis connection is unavailable
+          description: mindmap-ops is reporting Redis readiness as unavailable.
+
+      - alert: GhostcacheOpenAiCodexDown
+        expr: up{job="ghostcache-openai-codex"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: Ghostcache openai-codex metrics endpoint is down
+          description: Prometheus cannot scrape the openai-codex gateway metrics endpoint.
+
+      - alert: GhostcacheOpenAiCodexHighErrorRatio
+        expr: ghostcache:codex:http_error_ratio5m > 0.05
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: Ghostcache openai-codex HTTP error ratio is high
+          description: More than 5% of openai-codex gateway requests have failed over the last 5 minutes.
+
+      - alert: GhostcacheOpenAiCodexHighLatency
+        expr: ghostcache:codex:http_latency_seconds:avg5m > 30
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: Ghostcache openai-codex average latency is high
+          description: Average openai-codex gateway request latency has exceeded 30 seconds for 5 minutes.
+
 ''').rstrip() + "\n")
 
 
@@ -631,6 +744,13 @@ def build_kibana_ndjson():
     media_http_q = '(' + media_q + ') and event.action: "http_request_completed"'
     media_error_q = '(' + media_q + ') and (log.level: "error" or log.level: "warn" or http.response.status_code >= 500)'
     objects += [vis_line_count("ghostcache-media-events-over-time", "Media Service Logs Over Time", media_q), vis_metric_count("ghostcache-media-error-total", "Media Warning/Error Events", media_error_q), vis_terms_table("ghostcache-media-events-by-service", "Media Logs by Service", "service.name", media_q, size=10), vis_terms_table("ghostcache-media-events-by-level", "Media Logs by Level", "log.level", media_q, size=10), vis_terms_table("ghostcache-media-http-statuses", "Media HTTP Status Codes", "http.response.status_code", media_http_q, size=12), vis_terms_table("ghostcache-media-http-paths", "Media HTTP Paths", "url.path", media_http_q, size=15), vis_terms_table("ghostcache-media-operations", "Media Operations", "media.operation", media_http_q, size=15), vis_terms_table("ghostcache-media-slowest-operations", "Slowest Media Operations", "media.operation", media_http_q, size=15, metric="avg", metric_field="event.duration"), dash("ghostcache-media-services-logs-dashboard", "Ghostcache Media Services", [("ghostcache-media-events-over-time", 0, 0, 18, 8), ("ghostcache-media-error-total", 18, 0, 6, 8), ("ghostcache-media-events-by-service", 0, 8, 8, 10), ("ghostcache-media-events-by-level", 8, 8, 8, 10), ("ghostcache-media-http-statuses", 16, 8, 8, 10), ("ghostcache-media-http-paths", 0, 18, 8, 10), ("ghostcache-media-operations", 8, 18, 8, 10), ("ghostcache-media-slowest-operations", 16, 18, 8, 10)], "Structured log insight for avatar/image processors and audio/video transcoders.")]
+
+    extended_q = 'service.name: "mindmap-ops" or service.name: "openai-codex"'
+    extended_error_q = '(' + extended_q + ') and (log.level: "error" or log.level: "warn" or error.type: *)'
+    mindmap_grpc_q = 'service.name: "mindmap-ops" and event.action: "grpc_request_completed"'
+    codex_http_q = 'service.name: "openai-codex" and event.action: "http_request_completed"'
+    codex_aac_q = 'service.name: "openai-codex" and event.action: ("aac_execute_started" or "aac_execute_succeeded" or "aac_execute_failed_callback_sent")'
+    objects += [vis_line_count("ghostcache-extended-events-over-time", "Mindmap and Codex Logs Over Time", extended_q), vis_metric_count("ghostcache-extended-error-total", "Mindmap/Codex Warning/Error Events", extended_error_q), vis_terms_table("ghostcache-extended-events-by-service", "Mindmap/Codex Logs by Service", "service.name", extended_q, size=10), vis_terms_table("ghostcache-extended-events-by-level", "Mindmap/Codex Logs by Level", "log.level", extended_q, size=10), vis_terms_table("ghostcache-mindmap-grpc-methods", "Mindmap gRPC Methods", "rpc.method", mindmap_grpc_q, size=15), vis_terms_table("ghostcache-mindmap-grpc-statuses", "Mindmap gRPC Status Codes", "rpc.grpc.status_code", mindmap_grpc_q, size=12), vis_terms_table("ghostcache-codex-http-paths", "Codex HTTP Paths", "url.path", codex_http_q, size=15), vis_terms_table("ghostcache-codex-http-statuses", "Codex HTTP Status Codes", "http.response.status_code", codex_http_q, size=12), vis_terms_table("ghostcache-codex-aac-events", "Codex AAC Events", "event.action", codex_aac_q, size=12), vis_terms_table("ghostcache-codex-slowest-paths", "Codex Slowest Paths", "url.path", codex_http_q, size=15, metric="avg", metric_field="event.duration"), dash("ghostcache-mindmap-codex-logs-dashboard", "Ghostcache Mindmap and Codex", [("ghostcache-extended-events-over-time", 0, 0, 18, 8), ("ghostcache-extended-error-total", 18, 0, 6, 8), ("ghostcache-extended-events-by-service", 0, 8, 8, 10), ("ghostcache-extended-events-by-level", 8, 8, 8, 10), ("ghostcache-mindmap-grpc-statuses", 16, 8, 8, 10), ("ghostcache-mindmap-grpc-methods", 0, 18, 8, 10), ("ghostcache-codex-http-paths", 8, 18, 8, 10), ("ghostcache-codex-http-statuses", 16, 18, 8, 10), ("ghostcache-codex-aac-events", 0, 28, 12, 10), ("ghostcache-codex-slowest-paths", 12, 28, 12, 10)], "Structured log insight for mindmap-ops and openai-codex services.")]
     KIBANA_FILE.parent.mkdir(parents=True, exist_ok=True)
     KIBANA_FILE.write_text("\n".join(json.dumps(o, separators=(",", ":")) for o in objects) + "\n")
 

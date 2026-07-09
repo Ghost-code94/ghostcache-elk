@@ -189,8 +189,9 @@ production URLs resolved through the ALB and the ELK host private IP:
 - frontend browser traces post to `OTLP_HTTP_ENDPOINT`, exposed as
   `/otlp/v1/traces` through Nginx and the OTel Collector HTTP receiver;
 - API, session manager, cached data manager, avatar processor, image processor,
-  audio transcoder, and video transcoder traces should use `OTLP_GRPC_ENDPOINT`
-  from inside the VPC, or `OTLP_HTTP_ENDPOINT` when the service emits OTLP HTTP;
+  audio transcoder, video transcoder, mindmap ops, and OpenAI Codex traces
+  should use `OTLP_GRPC_ENDPOINT` from inside the VPC, or `OTLP_HTTP_ENDPOINT`
+  when the service emits OTLP HTTP;
 - operators can inspect traces in `JAEGER_URL`; Jaeger stores spans in
   Elasticsearch.
 
@@ -211,6 +212,8 @@ runtime metrics parameters when present:
 - `GHOSTCACHE_AVATAR_PROCESSOR_PROMETHEUS_TARGET`
 - `GHOSTCACHE_IMAGE_PROCESSOR_PROMETHEUS_TARGET`
 - `GHOSTCACHE_AUDIO_TRANSCODER_PROMETHEUS_TARGET`
+- `GHOSTCACHE_MINDMAP_OPS_PROMETHEUS_TARGET`
+- `GHOSTCACHE_OPENAI_CODEX_PROMETHEUS_TARGET`
 
 If REDIS has not published one of those parameters yet, set the matching
 `prometheus_*_scrape_targets` variable with one or more `host:port` targets.

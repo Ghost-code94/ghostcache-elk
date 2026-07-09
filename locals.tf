@@ -59,6 +59,7 @@ locals {
     "config/grafana/dashboards/ghostcache-manager-runtime.json"          = "${path.module}/templates/grafana/dashboards/ghostcache-manager-runtime.json"
     "config/grafana/dashboards/ghostcache-manager-slo-error-budget.json" = "${path.module}/templates/grafana/dashboards/ghostcache-manager-slo-error-budget.json"
     "config/grafana/dashboards/ghostcache-media-services-signals.json"   = "${path.module}/templates/grafana/dashboards/ghostcache-media-services-signals.json"
+    "config/grafana/dashboards/ghostcache-mindmap-codex-signals.json"    = "${path.module}/templates/grafana/dashboards/ghostcache-mindmap-codex-signals.json"
     "config/grafana/dashboards/ghostcache-route-performance.json"        = "${path.module}/templates/grafana/dashboards/ghostcache-route-performance.json"
     "config/grafana/dashboards/ghostcache-slo-error-budget.json"         = "${path.module}/templates/grafana/dashboards/ghostcache-slo-error-budget.json"
     "config/kibana/create-dashboards.sh"                                 = "${path.module}/templates/kibana/create-dashboards.sh"
@@ -78,6 +79,7 @@ locals {
     "config/grafana/dashboards/ghostcache-manager-runtime.json"          = "application/json"
     "config/grafana/dashboards/ghostcache-manager-slo-error-budget.json" = "application/json"
     "config/grafana/dashboards/ghostcache-media-services-signals.json"   = "application/json"
+    "config/grafana/dashboards/ghostcache-mindmap-codex-signals.json"    = "application/json"
     "config/grafana/dashboards/ghostcache-route-performance.json"        = "application/json"
     "config/grafana/dashboards/ghostcache-slo-error-budget.json"         = "application/json"
     "config/kibana/create-dashboards.sh"                                 = "text/x-shellscript"
@@ -121,6 +123,8 @@ locals {
     avatar_processor_scrape_targets    = local.effective_prometheus_avatar_processor_scrape_targets
     image_processor_scrape_targets     = local.effective_prometheus_image_processor_scrape_targets
     audio_transcoder_scrape_targets    = local.effective_prometheus_audio_transcoder_scrape_targets
+    mindmap_ops_scrape_targets         = local.effective_prometheus_mindmap_ops_scrape_targets
+    openai_codex_scrape_targets        = local.effective_prometheus_openai_codex_scrape_targets
   })
   grafana_datasources_content = file("${path.module}/templates/grafana-datasources.yml")
   runtime_asset_contents = {
@@ -188,5 +192,13 @@ locals {
   effective_prometheus_audio_transcoder_scrape_targets = distinct(compact(concat(
     var.prometheus_audio_transcoder_scrape_targets,
     local.use_existing_network ? [lookup(local.existing_runtime_metrics_parameter_values, "GHOSTCACHE_AUDIO_TRANSCODER_PROMETHEUS_TARGET", "")] : []
+  )))
+  effective_prometheus_mindmap_ops_scrape_targets = distinct(compact(concat(
+    var.prometheus_mindmap_ops_scrape_targets,
+    local.use_existing_network ? [lookup(local.existing_runtime_metrics_parameter_values, "GHOSTCACHE_MINDMAP_OPS_PROMETHEUS_TARGET", "")] : []
+  )))
+  effective_prometheus_openai_codex_scrape_targets = distinct(compact(concat(
+    var.prometheus_openai_codex_scrape_targets,
+    local.use_existing_network ? [lookup(local.existing_runtime_metrics_parameter_values, "GHOSTCACHE_OPENAI_CODEX_PROMETHEUS_TARGET", "")] : []
   )))
 }

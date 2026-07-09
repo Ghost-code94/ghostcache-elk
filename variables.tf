@@ -309,6 +309,18 @@ variable "prometheus_audio_transcoder_scrape_targets" {
   default     = []
 }
 
+variable "prometheus_mindmap_ops_scrape_targets" {
+  description = "Mindmap ops host:port Prometheus scrape targets reachable from the observability host."
+  type        = list(string)
+  default     = []
+}
+
+variable "prometheus_openai_codex_scrape_targets" {
+  description = "OpenAI Codex gateway host:port Prometheus scrape targets reachable from the observability host."
+  type        = list(string)
+  default     = []
+}
+
 variable "enable_alb_deletion_protection" {
   description = "Protect the public ALB from accidental Terraform deletion."
   type        = bool
