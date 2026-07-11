@@ -12,6 +12,7 @@ frontend_telemetry_allowed_cidrs = ["0.0.0.0/0"]
 frontend_telemetry_allowed_origins = [
   "https://ghostcache.app",
   "https://www.ghostcache.app",
+  "https://aws-dev.ghostcache.app",
 ]
 
 instance_type       = "m7i.large"

@@ -199,7 +199,7 @@ variable "frontend_telemetry_allowed_cidrs" {
 variable "frontend_telemetry_allowed_origins" {
   description = "Browser origins allowed to POST frontend telemetry and OTLP HTTP traces through the public ELK proxy."
   type        = list(string)
-  default     = ["https://ghostcache.app", "https://www.ghostcache.app", "http://localhost:3000", "http://127.0.0.1:3000"]
+  default     = ["https://ghostcache.app", "https://www.ghostcache.app", "https://aws-dev.ghostcache.app", "http://localhost:3000", "http://127.0.0.1:3000"]
 
   validation {
     condition     = length(var.frontend_telemetry_allowed_origins) > 0
