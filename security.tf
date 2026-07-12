@@ -42,6 +42,14 @@ resource "aws_security_group" "host" {
   }
 
   ingress {
+    description = "Reverse proxy from shared VPC ingress"
+    from_port   = 8080
+    to_port     = 8080
+    protocol    = "tcp"
+    cidr_blocks = [local.resolved_vpc_cidr]
+  }
+
+  ingress {
     description = "OTLP gRPC from services in the VPC"
     from_port   = 4317
     to_port     = 4317
