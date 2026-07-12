@@ -124,9 +124,11 @@ create or update the CNAME to the current ALB DNS name after every rebuild.
 When Cloudflare DNS management is enabled and `certificate_arn` is empty,
 Terraform also requests an ACM certificate for `hostname`, creates the
 Cloudflare DNS validation record, and serves the ALB over HTTPS so Cloudflare
-Full/Strict mode can reach the origin. If Cloudflare proxying causes ingestion
-constraints, set `cloudflare_record_proxied = false` or use a separate
-ingestion hostname.
+Full/Strict mode can reach the origin. The managed certificate and its
+Cloudflare validation record are intentionally kept outside the runtime gate so
+runtime teardown does not force ACM to revalidate on every rebuild. If
+Cloudflare proxying causes ingestion constraints, set
+`cloudflare_record_proxied = false` or use a separate ingestion hostname.
 
 The GitHub Actions plan, apply, and destroy workflows read the Cloudflare DNS
 settings from SSM under `/<name_prefix>/<environment>/elk/`: `HOSTNAME`,

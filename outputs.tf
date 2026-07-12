@@ -38,6 +38,11 @@ output "load_balancer_dns_name" {
   value       = try(aws_lb.this[0].dns_name, null)
 }
 
+output "acm_certificate_arn" {
+  description = "ACM certificate ARN used for the ELK hostname when HTTPS is enabled."
+  value       = local.tls_enabled ? local.effective_certificate_arn : null
+}
+
 output "cloudflare_record_name" {
   description = "Stable Cloudflare hostname managed for the ELK ALB when enabled."
   value       = var.create_cloudflare_record ? var.hostname : null
