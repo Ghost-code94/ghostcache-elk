@@ -78,6 +78,66 @@ jobs:
           echo "TF_VAR_redis_network_name_prefix=${{ github.event.inputs.redis_network_name_prefix }}" >> "$GITHUB_ENV"
           echo "TF_VAR_redis_network_environment=${{ github.event.inputs.redis_network_environment }}" >> "$GITHUB_ENV"
 
+          elk_parameter_path="/${{ secrets.TF_VAR_name_prefix }}/${{ secrets.TF_VAR_environment }}/elk"
+
+          get_elk_parameter() {
+            local key="$1"
+            local decrypt="${2:-false}"
+            local decrypt_args=()
+            local value
+            if [[ "$decrypt" == "true" ]]; then
+              decrypt_args=(--with-decryption)
+            fi
+            if value="$(aws ssm get-parameter \
+              --name "$elk_parameter_path/$key" \
+              "${decrypt_args[@]}" \
+              --query "Parameter.Value" \
+              --output text 2>/dev/null)"; then
+              printf "%s" "$value"
+            fi
+          }
+
+          cloudflare_api_token="$(get_elk_parameter "CLOUDFLARE_API_TOKEN" "true")"
+          cloudflare_zone_id="$(get_elk_parameter "CLOUDFLARE_ZONE_ID")"
+          elk_hostname="$(get_elk_parameter "HOSTNAME")"
+          public_url_scheme="$(get_elk_parameter "PUBLIC_URL_SCHEME")"
+          create_cloudflare_record="$(get_elk_parameter "CREATE_CLOUDFLARE_RECORD")"
+          cloudflare_record_proxied="$(get_elk_parameter "CLOUDFLARE_RECORD_PROXIED")"
+
+          if [[ -n "$cloudflare_api_token" ]]; then
+            echo "::add-mask::$cloudflare_api_token"
+            echo "CLOUDFLARE_API_TOKEN=$cloudflare_api_token" >> "$GITHUB_ENV"
+          fi
+          if [[ -n "$cloudflare_zone_id" ]]; then
+            echo "TF_VAR_cloudflare_zone_id=$cloudflare_zone_id" >> "$GITHUB_ENV"
+          fi
+          if [[ -n "$elk_hostname" ]]; then
+            echo "TF_VAR_hostname=$elk_hostname" >> "$GITHUB_ENV"
+          fi
+          if [[ -n "$public_url_scheme" ]]; then
+            echo "TF_VAR_public_url_scheme=$public_url_scheme" >> "$GITHUB_ENV"
+          fi
+          if [[ -n "$create_cloudflare_record" ]]; then
+            echo "TF_VAR_create_cloudflare_record=$create_cloudflare_record" >> "$GITHUB_ENV"
+          fi
+          if [[ -n "$cloudflare_record_proxied" ]]; then
+            echo "TF_VAR_cloudflare_record_proxied=$cloudflare_record_proxied" >> "$GITHUB_ENV"
+          fi
+
+          if [[ "${create_cloudflare_record,,}" == "true" ]]; then
+            missing=()
+            [[ -z "$cloudflare_api_token" ]] && missing+=("$elk_parameter_path/CLOUDFLARE_API_TOKEN")
+            [[ -z "$cloudflare_zone_id" ]] && missing+=("$elk_parameter_path/CLOUDFLARE_ZONE_ID")
+            [[ -z "$elk_hostname" ]] && missing+=("$elk_parameter_path/HOSTNAME")
+            [[ -z "$public_url_scheme" ]] && missing+=("$elk_parameter_path/PUBLIC_URL_SCHEME")
+            [[ -z "$cloudflare_record_proxied" ]] && missing+=("$elk_parameter_path/CLOUDFLARE_RECORD_PROXIED")
+            if (( ${#missing[@]} > 0 )); then
+              printf "Missing required SSM parameters for Cloudflare-managed ELK DNS:\n"
+              printf " - %s\n" "${missing[@]}"
+              exit 1
+            fi
+          fi
+
           if [[ "${{ github.event.inputs.enable_runtime_gate }}" == "true" ]]; then
             kibana_allowed_cidrs_parameter="/${{ secrets.TF_VAR_name_prefix }}/${{ secrets.TF_VAR_environment }}/elk/KIBANA_ALLOWED_CIDRS"
             ingest_allowed_cidrs_parameter="/${{ secrets.TF_VAR_name_prefix }}/${{ secrets.TF_VAR_environment }}/elk/INGEST_ALLOWED_CIDRS"

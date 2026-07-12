@@ -62,6 +62,52 @@ jobs:
           echo "TF_VAR_kibana_allowed_cidrs=[]" >> "$GITHUB_ENV"
           echo "TF_VAR_ingest_allowed_cidrs=[]" >> "$GITHUB_ENV"
 
+          elk_parameter_path="/${{ secrets.TF_VAR_name_prefix }}/${{ secrets.TF_VAR_environment }}/elk"
+
+          get_elk_parameter() {
+            local key="$1"
+            local decrypt="${2:-false}"
+            local decrypt_args=()
+            local value
+            if [[ "$decrypt" == "true" ]]; then
+              decrypt_args=(--with-decryption)
+            fi
+            if value="$(aws ssm get-parameter \
+              --name "$elk_parameter_path/$key" \
+              "${decrypt_args[@]}" \
+              --query "Parameter.Value" \
+              --output text 2>/dev/null)"; then
+              printf "%s" "$value"
+            fi
+          }
+
+          cloudflare_api_token="$(get_elk_parameter "CLOUDFLARE_API_TOKEN" "true")"
+          cloudflare_zone_id="$(get_elk_parameter "CLOUDFLARE_ZONE_ID")"
+          elk_hostname="$(get_elk_parameter "HOSTNAME")"
+          public_url_scheme="$(get_elk_parameter "PUBLIC_URL_SCHEME")"
+          create_cloudflare_record="$(get_elk_parameter "CREATE_CLOUDFLARE_RECORD")"
+          cloudflare_record_proxied="$(get_elk_parameter "CLOUDFLARE_RECORD_PROXIED")"
+
+          if [[ -n "$cloudflare_api_token" ]]; then
+            echo "::add-mask::$cloudflare_api_token"
+            echo "CLOUDFLARE_API_TOKEN=$cloudflare_api_token" >> "$GITHUB_ENV"
+          fi
+          if [[ -n "$cloudflare_zone_id" ]]; then
+            echo "TF_VAR_cloudflare_zone_id=$cloudflare_zone_id" >> "$GITHUB_ENV"
+          fi
+          if [[ -n "$elk_hostname" ]]; then
+            echo "TF_VAR_hostname=$elk_hostname" >> "$GITHUB_ENV"
+          fi
+          if [[ -n "$public_url_scheme" ]]; then
+            echo "TF_VAR_public_url_scheme=$public_url_scheme" >> "$GITHUB_ENV"
+          fi
+          if [[ -n "$create_cloudflare_record" ]]; then
+            echo "TF_VAR_create_cloudflare_record=$create_cloudflare_record" >> "$GITHUB_ENV"
+          fi
+          if [[ -n "$cloudflare_record_proxied" ]]; then
+            echo "TF_VAR_cloudflare_record_proxied=$cloudflare_record_proxied" >> "$GITHUB_ENV"
+          fi
+
       - name: Terraform Init
         shell: bash
         run: |

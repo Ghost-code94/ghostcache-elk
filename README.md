@@ -124,6 +124,11 @@ create or update the CNAME to the current ALB DNS name after every rebuild. If
 Cloudflare proxying causes ingestion constraints, set
 `cloudflare_record_proxied = false` or use a separate ingestion hostname.
 
+The GitHub Actions plan, apply, and destroy workflows read the Cloudflare DNS
+settings from SSM under `/<name_prefix>/<environment>/elk/`: `HOSTNAME`,
+`PUBLIC_URL_SCHEME`, `CREATE_CLOUDFLARE_RECORD`, `CLOUDFLARE_ZONE_ID`,
+`CLOUDFLARE_RECORD_PROXIED`, and SecureString `CLOUDFLARE_API_TOKEN`.
+
 When Cloudflare proxying is enabled, AWS WAF sees Cloudflare egress addresses,
 not the original client address. In that configuration, allow the relevant
 Cloudflare address ranges in WAF and enforce operator identity with Cloudflare
