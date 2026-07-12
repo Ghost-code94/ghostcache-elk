@@ -37,7 +37,12 @@ jaeger_version         = "1.62.0"
 # alertmanager_slack_critical_webhook_ssm_parameter_name = "/ghostcache/production/elk/ALERTMANAGER_SLACK_CRITICAL_WEBHOOK_URL"
 
 # Optional production TLS and DNS:
-# hostname        = "elk.ghostcache.app"
-# certificate_arn = "arn:aws:acm:us-east-1:123456789012:certificate/REPLACE_ME"
+# hostname          = "elk.ghostcache.app"
+# certificate_arn   = "arn:aws:acm:us-east-1:123456789012:certificate/REPLACE_ME"
+# public_url_scheme = "https" # Use when Cloudflare or another proxy terminates HTTPS before the ELK ALB.
 # DNS can remain managed in Cloudflare.
+# create_cloudflare_record = true
+# cloudflare_zone_id       = "REPLACE_WITH_CLOUDFLARE_ZONE_ID"
+# cloudflare_record_proxied = true
+# Set CLOUDFLARE_API_TOKEN or TF_VAR_cloudflare_api_token for Terraform apply.
 create_route53_record = false

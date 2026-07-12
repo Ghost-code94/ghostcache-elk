@@ -34,8 +34,13 @@ output "jaeger_url" {
 }
 
 output "load_balancer_dns_name" {
-  description = "Create a Cloudflare DNS record pointing the hostname to this ALB name."
+  description = "ALB DNS name used as the target for managed Route53 or Cloudflare records."
   value       = try(aws_lb.this[0].dns_name, null)
+}
+
+output "cloudflare_record_name" {
+  description = "Stable Cloudflare hostname managed for the ELK ALB when enabled."
+  value       = var.create_cloudflare_record ? var.hostname : null
 }
 
 output "credentials_secret_arn" {

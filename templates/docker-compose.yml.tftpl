@@ -138,6 +138,16 @@ services:
       LOGSTASH_FORWARD_ENABLED: "true"
       LOGSTASH_INGEST_URL: "http://logstash:8080"
       LOGSTASH_TIMEOUT_SECONDS: "2"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen("http://localhost:9103/health", timeout=2).read()
+      interval: 20s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
     networks: [elk]
 
   prometheus:

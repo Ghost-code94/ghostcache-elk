@@ -112,10 +112,17 @@ external certificate or DNS dependency. Do not send production credentials or
 logs over that endpoint. For production ingestion, provide `certificate_arn`
 and `hostname`; Terraform will switch the ALB listener and outputs to HTTPS.
 
-When Cloudflare manages DNS, create a proxied or DNS-only CNAME from the
-configured hostname to the `load_balancer_dns_name` output. If Cloudflare
-proxying causes ingestion constraints, use DNS-only mode for the ingestion
-hostname.
+If HTTPS is terminated outside this Terraform-managed ALB, for example by
+Cloudflare in front of an HTTP origin, set `hostname` and
+`public_url_scheme = "https"` so `FRONTEND_TELEMETRY_URL` and
+`OTLP_HTTP_ENDPOINT` are exported as browser-safe HTTPS URLs. Without that, an
+HTTPS frontend will block browser telemetry as mixed content.
+
+Terraform can manage the Cloudflare DNS record for you. Set `hostname`,
+`create_cloudflare_record = true`, and `cloudflare_zone_id`; Terraform will
+create or update the CNAME to the current ALB DNS name after every rebuild. If
+Cloudflare proxying causes ingestion constraints, set
+`cloudflare_record_proxied = false` or use a separate ingestion hostname.
 
 When Cloudflare proxying is enabled, AWS WAF sees Cloudflare egress addresses,
 not the original client address. In that configuration, allow the relevant

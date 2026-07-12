@@ -142,6 +142,17 @@ variable "hostname" {
   default     = ""
 }
 
+variable "public_url_scheme" {
+  description = "Optional scheme to publish in SSM endpoint URLs. Leave empty to derive it from certificate_arn. Set to https when TLS is terminated by an external proxy in front of the ELK ALB."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = contains(["", "http", "https"], lower(trimspace(var.public_url_scheme)))
+    error_message = "public_url_scheme must be empty, http, or https."
+  }
+}
+
 variable "create_route53_record" {
   description = "Create a Route53 alias record. Leave false when DNS is managed by Cloudflare."
   type        = bool
@@ -152,6 +163,31 @@ variable "route53_zone_id" {
   description = "Route53 hosted zone ID when create_route53_record is true."
   type        = string
   default     = ""
+}
+
+variable "create_cloudflare_record" {
+  description = "Create a Cloudflare CNAME record from hostname to the ELK ALB DNS name."
+  type        = bool
+  default     = false
+}
+
+variable "cloudflare_zone_id" {
+  description = "Cloudflare zone ID that owns hostname when create_cloudflare_record is true."
+  type        = string
+  default     = ""
+}
+
+variable "cloudflare_api_token" {
+  description = "Cloudflare API token. Leave empty to use CLOUDFLARE_API_TOKEN from the environment."
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
+variable "cloudflare_record_proxied" {
+  description = "Whether Cloudflare should proxy the ELK hostname. Keep true when Cloudflare terminates HTTPS for an HTTP ELK ALB origin."
+  type        = bool
+  default     = true
 }
 
 variable "kibana_allowed_cidrs" {

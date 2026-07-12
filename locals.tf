@@ -9,7 +9,8 @@ locals {
   use_existing_network                                   = local.elk_runtime_enabled && var.use_redis_network_from_ssm
   create_dedicated_network                               = local.elk_runtime_enabled && !var.use_redis_network_from_ssm
   tls_enabled                                            = var.certificate_arn != ""
-  public_scheme                                          = local.tls_enabled ? "https" : "http"
+  requested_public_url_scheme                            = lower(trimspace(var.public_url_scheme))
+  public_scheme                                          = local.requested_public_url_scheme != "" ? local.requested_public_url_scheme : (local.tls_enabled ? "https" : "http")
   default_kibana_url                                     = "http://localhost:5601"
   default_grafana_url                                    = "http://localhost:3000/grafana/"
   default_ingest_url                                     = "http://localhost:8080/ingest"
