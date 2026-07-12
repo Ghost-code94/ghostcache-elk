@@ -8,7 +8,9 @@ locals {
   elk_runtime_enabled                                    = var.enable_runtime_gate
   use_existing_network                                   = local.elk_runtime_enabled && var.use_redis_network_from_ssm
   create_dedicated_network                               = local.elk_runtime_enabled && !var.use_redis_network_from_ssm
-  tls_enabled                                            = var.certificate_arn != ""
+  managed_acm_certificate_enabled                        = local.elk_runtime_enabled && trimspace(var.certificate_arn) == "" && trimspace(var.hostname) != "" && var.create_cloudflare_record
+  tls_enabled                                            = trimspace(var.certificate_arn) != "" || local.managed_acm_certificate_enabled
+  effective_certificate_arn                              = trimspace(var.certificate_arn) != "" ? trimspace(var.certificate_arn) : try(aws_acm_certificate_validation.elk[0].certificate_arn, "")
   requested_public_url_scheme                            = lower(trimspace(var.public_url_scheme))
   public_scheme                                          = local.requested_public_url_scheme != "" ? local.requested_public_url_scheme : (local.tls_enabled ? "https" : "http")
   default_kibana_url                                     = "http://localhost:5601"

@@ -65,7 +65,7 @@ resource "aws_lb_listener" "https" {
   port              = 443
   protocol          = "HTTPS"
   ssl_policy        = "ELBSecurityPolicy-TLS13-1-2-2021-06"
-  certificate_arn   = var.certificate_arn
+  certificate_arn   = local.effective_certificate_arn
 
   default_action {
     type             = "forward"
@@ -76,6 +76,10 @@ resource "aws_lb_listener" "https" {
     precondition {
       condition     = var.hostname != ""
       error_message = "hostname is required when certificate_arn enables HTTPS."
+    }
+    precondition {
+      condition     = trimspace(local.effective_certificate_arn) != ""
+      error_message = "An effective ACM certificate ARN is required for the HTTPS listener."
     }
   }
 }

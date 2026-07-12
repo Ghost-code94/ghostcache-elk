@@ -120,9 +120,13 @@ HTTPS frontend will block browser telemetry as mixed content.
 
 Terraform can manage the Cloudflare DNS record for you. Set `hostname`,
 `create_cloudflare_record = true`, and `cloudflare_zone_id`; Terraform will
-create or update the CNAME to the current ALB DNS name after every rebuild. If
-Cloudflare proxying causes ingestion constraints, set
-`cloudflare_record_proxied = false` or use a separate ingestion hostname.
+create or update the CNAME to the current ALB DNS name after every rebuild.
+When Cloudflare DNS management is enabled and `certificate_arn` is empty,
+Terraform also requests an ACM certificate for `hostname`, creates the
+Cloudflare DNS validation record, and serves the ALB over HTTPS so Cloudflare
+Full/Strict mode can reach the origin. If Cloudflare proxying causes ingestion
+constraints, set `cloudflare_record_proxied = false` or use a separate
+ingestion hostname.
 
 The GitHub Actions plan, apply, and destroy workflows read the Cloudflare DNS
 settings from SSM under `/<name_prefix>/<environment>/elk/`: `HOSTNAME`,

@@ -143,7 +143,7 @@ variable "hostname" {
 }
 
 variable "public_url_scheme" {
-  description = "Optional scheme to publish in SSM endpoint URLs. Leave empty to derive it from certificate_arn. Set to https when TLS is terminated by an external proxy in front of the ELK ALB."
+  description = "Optional scheme to publish in SSM endpoint URLs. Leave empty to derive it from the effective ALB certificate."
   type        = string
   default     = ""
 
@@ -185,7 +185,7 @@ variable "cloudflare_api_token" {
 }
 
 variable "cloudflare_record_proxied" {
-  description = "Whether Cloudflare should proxy the ELK hostname. Keep true when Cloudflare terminates HTTPS for an HTTP ELK ALB origin."
+  description = "Whether Cloudflare should proxy the ELK hostname. With Cloudflare DNS enabled and no certificate_arn, Terraform manages an ACM certificate for strict HTTPS origin traffic."
   type        = bool
   default     = true
 }
