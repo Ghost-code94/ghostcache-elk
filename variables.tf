@@ -309,18 +309,6 @@ variable "prometheus_additional_scrape_targets" {
   default     = []
 }
 
-variable "prometheus_session_manager_scrape_targets" {
-  description = "Session manager host:port Prometheus scrape targets reachable from the observability host."
-  type        = list(string)
-  default     = []
-}
-
-variable "prometheus_cached_data_manager_scrape_targets" {
-  description = "Cached data manager host:port Prometheus scrape targets reachable from the observability host."
-  type        = list(string)
-  default     = []
-}
-
 variable "prometheus_video_transcoder_scrape_targets" {
   description = "Video transcoder host:port Prometheus scrape targets reachable from the observability host."
   type        = list(string)
@@ -341,12 +329,6 @@ variable "prometheus_image_processor_scrape_targets" {
 
 variable "prometheus_audio_transcoder_scrape_targets" {
   description = "Audio transcoder host:port Prometheus scrape targets reachable from the observability host."
-  type        = list(string)
-  default     = []
-}
-
-variable "prometheus_mindmap_ops_scrape_targets" {
-  description = "Mindmap ops host:port Prometheus scrape targets reachable from the observability host."
   type        = list(string)
   default     = []
 }

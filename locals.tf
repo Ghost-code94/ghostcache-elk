@@ -54,15 +54,11 @@ locals {
     "config/grafana/provisioning/dashboards/dashboards.yml"              = "${path.module}/templates/grafana/provisioning/dashboards/dashboards.yml"
     "config/grafana/dashboards/ghostcache-api-golden-signals.json"       = "${path.module}/templates/grafana/dashboards/ghostcache-api-golden-signals.json"
     "config/grafana/dashboards/ghostcache-api-overview.json"             = "${path.module}/templates/grafana/dashboards/ghostcache-api-overview.json"
-    "config/grafana/dashboards/ghostcache-cache-session-signals.json"    = "${path.module}/templates/grafana/dashboards/ghostcache-cache-session-signals.json"
     "config/grafana/dashboards/ghostcache-frontend-browser-signals.json" = "${path.module}/templates/grafana/dashboards/ghostcache-frontend-browser-signals.json"
     "config/grafana/dashboards/ghostcache-jvm-runtime.json"              = "${path.module}/templates/grafana/dashboards/ghostcache-jvm-runtime.json"
     "config/grafana/dashboards/ghostcache-logs-overview.json"            = "${path.module}/templates/grafana/dashboards/ghostcache-logs-overview.json"
-    "config/grafana/dashboards/ghostcache-manager-grpc-signals.json"     = "${path.module}/templates/grafana/dashboards/ghostcache-manager-grpc-signals.json"
-    "config/grafana/dashboards/ghostcache-manager-runtime.json"          = "${path.module}/templates/grafana/dashboards/ghostcache-manager-runtime.json"
-    "config/grafana/dashboards/ghostcache-manager-slo-error-budget.json" = "${path.module}/templates/grafana/dashboards/ghostcache-manager-slo-error-budget.json"
     "config/grafana/dashboards/ghostcache-media-services-signals.json"   = "${path.module}/templates/grafana/dashboards/ghostcache-media-services-signals.json"
-    "config/grafana/dashboards/ghostcache-mindmap-codex-signals.json"    = "${path.module}/templates/grafana/dashboards/ghostcache-mindmap-codex-signals.json"
+    "config/grafana/dashboards/ghostcache-codex-signals.json"            = "${path.module}/templates/grafana/dashboards/ghostcache-codex-signals.json"
     "config/grafana/dashboards/ghostcache-route-performance.json"        = "${path.module}/templates/grafana/dashboards/ghostcache-route-performance.json"
     "config/grafana/dashboards/ghostcache-slo-error-budget.json"         = "${path.module}/templates/grafana/dashboards/ghostcache-slo-error-budget.json"
     "config/kibana/create-dashboards.sh"                                 = "${path.module}/templates/kibana/create-dashboards.sh"
@@ -74,15 +70,11 @@ locals {
     "config/grafana/provisioning/dashboards/dashboards.yml"              = "application/x-yaml"
     "config/grafana/dashboards/ghostcache-api-golden-signals.json"       = "application/json"
     "config/grafana/dashboards/ghostcache-api-overview.json"             = "application/json"
-    "config/grafana/dashboards/ghostcache-cache-session-signals.json"    = "application/json"
     "config/grafana/dashboards/ghostcache-frontend-browser-signals.json" = "application/json"
     "config/grafana/dashboards/ghostcache-jvm-runtime.json"              = "application/json"
     "config/grafana/dashboards/ghostcache-logs-overview.json"            = "application/json"
-    "config/grafana/dashboards/ghostcache-manager-grpc-signals.json"     = "application/json"
-    "config/grafana/dashboards/ghostcache-manager-runtime.json"          = "application/json"
-    "config/grafana/dashboards/ghostcache-manager-slo-error-budget.json" = "application/json"
     "config/grafana/dashboards/ghostcache-media-services-signals.json"   = "application/json"
-    "config/grafana/dashboards/ghostcache-mindmap-codex-signals.json"    = "application/json"
+    "config/grafana/dashboards/ghostcache-codex-signals.json"            = "application/json"
     "config/grafana/dashboards/ghostcache-route-performance.json"        = "application/json"
     "config/grafana/dashboards/ghostcache-slo-error-budget.json"         = "application/json"
     "config/kibana/create-dashboards.sh"                                 = "text/x-shellscript"
@@ -119,15 +111,12 @@ locals {
   })
   nginx_content = file("${path.module}/templates/nginx.conf")
   prometheus_content = templatefile("${path.module}/templates/prometheus.yml.tftpl", {
-    additional_scrape_targets          = local.effective_prometheus_additional_scrape_targets
-    session_manager_scrape_targets     = local.effective_prometheus_session_manager_scrape_targets
-    cached_data_manager_scrape_targets = local.effective_prometheus_cached_data_manager_scrape_targets
-    video_transcoder_scrape_targets    = local.effective_prometheus_video_transcoder_scrape_targets
-    avatar_processor_scrape_targets    = local.effective_prometheus_avatar_processor_scrape_targets
-    image_processor_scrape_targets     = local.effective_prometheus_image_processor_scrape_targets
-    audio_transcoder_scrape_targets    = local.effective_prometheus_audio_transcoder_scrape_targets
-    mindmap_ops_scrape_targets         = local.effective_prometheus_mindmap_ops_scrape_targets
-    openai_codex_scrape_targets        = local.effective_prometheus_openai_codex_scrape_targets
+    additional_scrape_targets       = local.effective_prometheus_additional_scrape_targets
+    video_transcoder_scrape_targets = local.effective_prometheus_video_transcoder_scrape_targets
+    avatar_processor_scrape_targets = local.effective_prometheus_avatar_processor_scrape_targets
+    image_processor_scrape_targets  = local.effective_prometheus_image_processor_scrape_targets
+    audio_transcoder_scrape_targets = local.effective_prometheus_audio_transcoder_scrape_targets
+    openai_codex_scrape_targets     = local.effective_prometheus_openai_codex_scrape_targets
   })
   grafana_datasources_content = file("${path.module}/templates/grafana-datasources.yml")
   runtime_asset_contents = {
@@ -172,14 +161,6 @@ locals {
     var.prometheus_additional_scrape_targets,
     local.use_existing_network ? [lookup(local.existing_runtime_metrics_parameter_values, "GHOSTCACHE_API_PROMETHEUS_TARGET", "")] : []
   )))
-  effective_prometheus_session_manager_scrape_targets = distinct(compact(concat(
-    var.prometheus_session_manager_scrape_targets,
-    local.use_existing_network ? [lookup(local.existing_runtime_metrics_parameter_values, "GHOSTCACHE_SESSION_MANAGER_PROMETHEUS_TARGET", "")] : []
-  )))
-  effective_prometheus_cached_data_manager_scrape_targets = distinct(compact(concat(
-    var.prometheus_cached_data_manager_scrape_targets,
-    local.use_existing_network ? [lookup(local.existing_runtime_metrics_parameter_values, "GHOSTCACHE_CACHED_DATA_MANAGER_PROMETHEUS_TARGET", "")] : []
-  )))
   effective_prometheus_video_transcoder_scrape_targets = distinct(compact(concat(
     var.prometheus_video_transcoder_scrape_targets,
     local.use_existing_network ? [lookup(local.existing_runtime_metrics_parameter_values, "GHOSTCACHE_VIDEO_TRANSCODER_PROMETHEUS_TARGET", "")] : []
@@ -195,10 +176,6 @@ locals {
   effective_prometheus_audio_transcoder_scrape_targets = distinct(compact(concat(
     var.prometheus_audio_transcoder_scrape_targets,
     local.use_existing_network ? [lookup(local.existing_runtime_metrics_parameter_values, "GHOSTCACHE_AUDIO_TRANSCODER_PROMETHEUS_TARGET", "")] : []
-  )))
-  effective_prometheus_mindmap_ops_scrape_targets = distinct(compact(concat(
-    var.prometheus_mindmap_ops_scrape_targets,
-    local.use_existing_network ? [lookup(local.existing_runtime_metrics_parameter_values, "GHOSTCACHE_MINDMAP_OPS_PROMETHEUS_TARGET", "")] : []
   )))
   effective_prometheus_openai_codex_scrape_targets = distinct(compact(concat(
     var.prometheus_openai_codex_scrape_targets,

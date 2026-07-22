@@ -28,7 +28,6 @@ jaeger_version         = "1.62.0"
 # prometheus_avatar_processor_scrape_targets = ["avatar-processor.service.local:8080"]
 # prometheus_image_processor_scrape_targets  = ["image-processor.service.local:8080"]
 # prometheus_audio_transcoder_scrape_targets = ["audio-transcoder.service.local:8080"]
-# prometheus_mindmap_ops_scrape_targets      = ["mindmap-ops.service.local:9104"]
 # prometheus_openai_codex_scrape_targets     = ["openai-codex.service.local:8080"]
 
 # Slack Alertmanager webhooks are read from SecureString SSM parameters at boot.

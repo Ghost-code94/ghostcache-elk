@@ -39,26 +39,6 @@ scrape_configs:
 %{ endfor ~}
 %{ endif ~}
 
-%{ if length(session_manager_scrape_targets) > 0 ~}
-  - job_name: ghostcache-session-manager
-    metrics_path: /metrics
-    static_configs:
-      - targets:
-%{ for target in session_manager_scrape_targets ~}
-          - ${target}
-%{ endfor ~}
-%{ endif ~}
-
-%{ if length(cached_data_manager_scrape_targets) > 0 ~}
-  - job_name: ghostcache-cached-data-manager
-    metrics_path: /metrics
-    static_configs:
-      - targets:
-%{ for target in cached_data_manager_scrape_targets ~}
-          - ${target}
-%{ endfor ~}
-%{ endif ~}
-
 %{ if length(video_transcoder_scrape_targets) > 0 ~}
   - job_name: ghostcache-video-transcoder
     metrics_path: /metrics
@@ -95,16 +75,6 @@ scrape_configs:
     static_configs:
       - targets:
 %{ for target in audio_transcoder_scrape_targets ~}
-          - ${target}
-%{ endfor ~}
-%{ endif ~}
-
-%{ if length(mindmap_ops_scrape_targets) > 0 ~}
-  - job_name: ghostcache-mindmap-ops
-    metrics_path: /metrics
-    static_configs:
-      - targets:
-%{ for target in mindmap_ops_scrape_targets ~}
           - ${target}
 %{ endfor ~}
 %{ endif ~}

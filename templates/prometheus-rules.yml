@@ -90,61 +90,6 @@ groups:
           description: JVM heap usage has been above 90% for 10 minutes.
 
 
-  - name: ghostcache-managers
-    interval: 30s
-    rules:
-      - record: ghostcache:manager:grpc_requests:rate1m
-        expr: sum by (job) (rate(grpc_server_requests_total{job=~"ghostcache-session-manager|ghostcache-cached-data-manager"}[1m]))
-
-      - record: ghostcache:manager:grpc_requests:rate5m
-        expr: sum by (job) (rate(grpc_server_requests_total{job=~"ghostcache-session-manager|ghostcache-cached-data-manager"}[5m]))
-
-      - record: ghostcache:manager:grpc_error_ratio5m
-        expr: sum by (job) (rate(grpc_server_requests_total{job=~"ghostcache-session-manager|ghostcache-cached-data-manager",outcome="error"}[5m])) / clamp_min(sum by (job) (rate(grpc_server_requests_total{job=~"ghostcache-session-manager|ghostcache-cached-data-manager"}[5m])), 1)
-
-      - record: ghostcache:manager:grpc_latency_seconds:avg5m
-        expr: sum by (job) (rate(grpc_server_request_duration_seconds_sum{job=~"ghostcache-session-manager|ghostcache-cached-data-manager"}[5m])) / clamp_min(sum by (job) (rate(grpc_server_request_duration_seconds_count{job=~"ghostcache-session-manager|ghostcache-cached-data-manager"}[5m])), 0.000001)
-
-      - record: ghostcache:manager:redis_ready
-        expr: min by (job) (redis_connection_ready{job=~"ghostcache-session-manager|ghostcache-cached-data-manager"})
-
-      - alert: GhostcacheManagerDown
-        expr: up{job=~"ghostcache-session-manager|ghostcache-cached-data-manager"} == 0
-        for: 1m
-        labels:
-          severity: critical
-        annotations:
-          summary: Ghostcache manager metrics endpoint is down
-          description: Prometheus cannot scrape one of the Ghostcache manager metrics endpoints.
-
-      - alert: GhostcacheManagerHighGrpcErrorRatio
-        expr: ghostcache:manager:grpc_error_ratio5m > 0.05
-        for: 2m
-        labels:
-          severity: warning
-        annotations:
-          summary: Ghostcache manager gRPC error ratio is high
-          description: More than 5% of manager gRPC requests have failed over the last 5 minutes.
-
-      - alert: GhostcacheManagerHighAverageLatency
-        expr: ghostcache:manager:grpc_latency_seconds:avg5m > 1
-        for: 5m
-        labels:
-          severity: warning
-        annotations:
-          summary: Ghostcache manager gRPC latency is high
-          description: Average manager gRPC latency has exceeded 1 second for 5 minutes.
-
-      - alert: GhostcacheManagerRedisDisconnected
-        expr: ghostcache:manager:redis_ready < 1
-        for: 1m
-        labels:
-          severity: critical
-        annotations:
-          summary: Ghostcache manager Redis connection is not ready
-          description: A manager service reports at least one Redis connection as not ready.
-
-
   - name: ghostcache-frontend
     interval: 30s
     rules:
@@ -248,21 +193,9 @@ groups:
           description: A media processor or transcoder is reporting failed processing operations.
 
 
-  - name: ghostcache-mindmap-codex
+  - name: ghostcache-codex
     interval: 30s
     rules:
-      - record: ghostcache:mindmap:grpc_requests:rate5m
-        expr: sum by (job, rpc_method) (rate(grpc_server_requests_total{job="ghostcache-mindmap-ops"}[5m]))
-
-      - record: ghostcache:mindmap:grpc_error_ratio5m
-        expr: sum(rate(grpc_server_requests_total{job="ghostcache-mindmap-ops",outcome="error"}[5m])) / clamp_min(sum(rate(grpc_server_requests_total{job="ghostcache-mindmap-ops"}[5m])), 1)
-
-      - record: ghostcache:mindmap:grpc_latency_seconds:avg5m
-        expr: sum(rate(grpc_server_request_duration_seconds_sum{job="ghostcache-mindmap-ops"}[5m])) / clamp_min(sum(rate(grpc_server_request_duration_seconds_count{job="ghostcache-mindmap-ops"}[5m])), 0.000001)
-
-      - record: ghostcache:mindmap:redis_ready
-        expr: min(redis_connection_ready{job="ghostcache-mindmap-ops"})
-
       - record: ghostcache:codex:http_requests:rate5m
         expr: sum by (path, status_class, outcome) (rate(codex_gateway_http_requests_total{job="ghostcache-openai-codex",path!="/metrics"}[5m]))
 
@@ -274,33 +207,6 @@ groups:
 
       - record: ghostcache:codex:runs:rate5m
         expr: sum by (mode, outcome) (rate(codex_gateway_codex_runs_total{job="ghostcache-openai-codex"}[5m]))
-
-      - alert: GhostcacheMindmapOpsDown
-        expr: up{job="ghostcache-mindmap-ops"} == 0
-        for: 1m
-        labels:
-          severity: critical
-        annotations:
-          summary: Ghostcache mindmap-ops metrics endpoint is down
-          description: Prometheus cannot scrape the mindmap-ops metrics endpoint.
-
-      - alert: GhostcacheMindmapOpsHighGrpcErrorRatio
-        expr: ghostcache:mindmap:grpc_error_ratio5m > 0.05
-        for: 2m
-        labels:
-          severity: warning
-        annotations:
-          summary: Ghostcache mindmap-ops gRPC error ratio is high
-          description: More than 5% of mindmap-ops gRPC requests have failed over the last 5 minutes.
-
-      - alert: GhostcacheMindmapRedisUnavailable
-        expr: ghostcache:mindmap:redis_ready == 0
-        for: 1m
-        labels:
-          severity: critical
-        annotations:
-          summary: Ghostcache mindmap-ops Redis connection is unavailable
-          description: mindmap-ops is reporting Redis readiness as unavailable.
 
       - alert: GhostcacheOpenAiCodexDown
         expr: up{job="ghostcache-openai-codex"} == 0

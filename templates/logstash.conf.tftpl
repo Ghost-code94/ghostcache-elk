@@ -80,6 +80,17 @@ filter {
     }
   }
 
+  ruby {
+    code => '
+      if event.get("[service][name]").nil?
+        container_name = event.get("container_name") || event.get("ecs_container_name")
+        if container_name
+          event.set("[service][name]", container_name.to_s.sub(%r{^/}, ""))
+        end
+      end
+    '
+  }
+
   mutate {
     remove_field => [
       "[data_stream]",
