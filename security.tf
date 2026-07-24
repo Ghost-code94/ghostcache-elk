@@ -5,7 +5,7 @@ resource "aws_security_group" "alb" {
   vpc_id      = local.resolved_vpc_id
 
   dynamic "ingress" {
-    for_each = toset(distinct(concat(var.kibana_allowed_cidrs, local.effective_grafana_allowed_cidrs, var.ingest_allowed_cidrs, var.frontend_telemetry_allowed_cidrs)))
+    for_each = toset(distinct(concat(var.kibana_allowed_cidrs, local.effective_grafana_allowed_cidrs, var.ingest_allowed_cidrs)))
     content {
       description = local.tls_enabled ? "HTTPS clients" : "HTTP clients"
       from_port   = local.tls_enabled ? 443 : 80

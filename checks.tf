@@ -12,17 +12,6 @@ check "public_https_url_has_hostname" {
   }
 }
 
-check "https_frontend_origins_need_https_telemetry" {
-  assert {
-    condition = (
-      !local.elk_runtime_enabled ||
-      local.public_scheme == "https" ||
-      length([for origin in var.frontend_telemetry_allowed_origins : origin if startswith(lower(origin), "https://")]) == 0
-    )
-    error_message = "frontend_telemetry_allowed_origins contains HTTPS origins, but ELK exports HTTP browser telemetry URLs. Provide certificate_arn or set public_url_scheme=https behind an external TLS proxy."
-  }
-}
-
 check "single_public_dns_provider" {
   assert {
     condition     = !(var.create_route53_record && var.create_cloudflare_record)

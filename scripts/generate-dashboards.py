@@ -164,27 +164,6 @@ def build_grafana_dashboards():
     ]
     write_dashboard("ghostcache-slo-error-budget.json", d)
 
-    frontend_job = 'job="ghostcache-frontend"'
-    frontend_count = f'frontend_http_requests_total{{{frontend_job}}}'
-    frontend_error_ratio = f'sum(rate(frontend_http_requests_total{{{frontend_job},outcome="error"}}[5m])) / clamp_min(sum(rate({frontend_count}[5m])), 1)'
-    frontend_latency = f'sum(rate(frontend_http_request_duration_seconds_sum{{{frontend_job}}}[5m])) / clamp_min(sum(rate(frontend_http_request_duration_seconds_count{{{frontend_job}}}[5m])), 0.000001)'
-    d = base_dashboard("Ghostcache Frontend Browser Signals", "ghostcache-frontend-browser-signals", tags=["ghostcache", "elk", "frontend", "browser"])
-    d["panels"] = [
-        stat_panel(1, "Frontend Telemetry Up", 'up{job="ghostcache-frontend"}', grid(0, 0, 4, 4), unit="none", decimals=0, thresholds_steps=[{"color": "red", "value": None}, {"color": "green", "value": 1}]),
-        stat_panel(2, "Page Views", 'sum(rate(frontend_page_views_total{job="ghostcache-frontend"}[5m]))', grid(4, 0, 5, 4), unit="ops"),
-        stat_panel(3, "Fetch Error Ratio", frontend_error_ratio, grid(9, 0, 5, 4), unit="percentunit", decimals=4, thresholds_steps=[{"color": "green", "value": None}, {"color": "yellow", "value": 0.02}, {"color": "red", "value": 0.05}]),
-        stat_panel(4, "Average Fetch Latency", frontend_latency, grid(14, 0, 5, 4), unit="s"),
-        stat_panel(5, "Browser Errors", 'sum(rate(frontend_browser_errors_total{job="ghostcache-frontend"}[5m]))', grid(19, 0, 5, 4), unit="eps", thresholds_steps=[{"color": "green", "value": None}, {"color": "red", "value": 0.1}]),
-        timeseries_panel(6, "Fetch Requests by Status Class", 'sum by (status_class) (rate(frontend_http_requests_total{job="ghostcache-frontend"}[1m]))', grid(0, 4, 12, 8), unit="reqps"),
-        timeseries_panel(7, "Fetch Latency", [(frontend_latency, "avg"), ('histogram_quantile(0.95, sum by (le) (rate(frontend_http_request_duration_seconds_bucket{job="ghostcache-frontend"}[5m])))', "p95")], grid(12, 4, 12, 8), unit="s"),
-        timeseries_panel(8, "Page Views by Path", 'topk(15, sum by (path) (rate(frontend_page_views_total{job="ghostcache-frontend"}[5m])))', grid(0, 12, 12, 8), unit="ops"),
-        timeseries_panel(9, "Web Vitals Latest Values", 'frontend_web_vital_value{job="ghostcache-frontend"}', grid(12, 12, 12, 8), unit="short"),
-        timeseries_panel(10, "Browser Errors and Console Events", [('sum(rate(frontend_browser_errors_total{job="ghostcache-frontend"}[5m]))', "errors"), ('sum by (level) (rate(frontend_console_events_total{job="ghostcache-frontend"}[5m]))', "console {{level}}")], grid(0, 20, 12, 8), unit="eps"),
-        table_panel(11, "Top Fetch Paths", 'topk(20, sum by (method, path, status_class, outcome) (rate(frontend_http_requests_total{job="ghostcache-frontend"}[5m])))', grid(12, 20, 12, 8)),
-        table_panel(12, "Web Vital Snapshot", 'frontend_web_vital_value{job="ghostcache-frontend"}', grid(0, 28, 24, 8)),
-    ]
-    write_dashboard("ghostcache-frontend-browser-signals.json", d)
-
     media_jobs = 'job=~"ghostcache-video-transcoder|ghostcache-avatar-processor|ghostcache-image-processor|ghostcache-audio-transcoder"'
     media_count = f'media_service_http_requests_total{{{media_jobs}}}'
     media_duration_sum = f'media_service_http_request_duration_seconds_sum{{{media_jobs}}}'
@@ -327,51 +306,6 @@ def write_prometheus_rules():
           summary: Ghostcache API heap usage is high
           description: JVM heap usage has been above 90% for 10 minutes.
 
-
-  - name: ghostcache-frontend
-    interval: 30s
-    rules:
-      - record: ghostcache:frontend:page_views:rate5m
-        expr: sum(rate(frontend_page_views_total{job="ghostcache-frontend"}[5m]))
-
-      - record: ghostcache:frontend:http_requests:rate5m
-        expr: sum(rate(frontend_http_requests_total{job="ghostcache-frontend"}[5m]))
-
-      - record: ghostcache:frontend:http_error_ratio5m
-        expr: sum(rate(frontend_http_requests_total{job="ghostcache-frontend",outcome="error"}[5m])) / clamp_min(sum(rate(frontend_http_requests_total{job="ghostcache-frontend"}[5m])), 1)
-
-      - record: ghostcache:frontend:http_latency_seconds:avg5m
-        expr: sum(rate(frontend_http_request_duration_seconds_sum{job="ghostcache-frontend"}[5m])) / clamp_min(sum(rate(frontend_http_request_duration_seconds_count{job="ghostcache-frontend"}[5m])), 0.000001)
-
-      - record: ghostcache:frontend:browser_errors:rate5m
-        expr: sum(rate(frontend_browser_errors_total{job="ghostcache-frontend"}[5m]))
-
-      - alert: GhostcacheFrontendTelemetryDown
-        expr: up{job="ghostcache-frontend"} == 0
-        for: 1m
-        labels:
-          severity: warning
-        annotations:
-          summary: Ghostcache frontend telemetry collector is down
-          description: Prometheus cannot scrape the frontend browser telemetry collector.
-
-      - alert: GhostcacheFrontendHighFetchErrorRatio
-        expr: ghostcache:frontend:http_error_ratio5m > 0.05
-        for: 2m
-        labels:
-          severity: warning
-        annotations:
-          summary: Ghostcache frontend fetch error ratio is high
-          description: More than 5% of browser fetch requests have failed over the last 5 minutes.
-
-      - alert: GhostcacheFrontendBrowserErrors
-        expr: ghostcache:frontend:browser_errors:rate5m > 0.1
-        for: 2m
-        labels:
-          severity: warning
-        annotations:
-          summary: Ghostcache frontend browser errors are elevated
-          description: Browser clients are reporting JavaScript errors or unhandled rejections.
 
   - name: ghostcache-media-services
     interval: 30s
@@ -526,10 +460,6 @@ def build_kibana_ndjson():
     auth_q = 'url.path: "/api/login" or http.response.status_code: 401 or http.response.status_code: 403 or message: "session_backend_unavailable" or message: "edge.reject"'
     objects += [vis_line_count("ghostcache-auth-events-over-time", "Auth and Session Events Over Time", auth_q), vis_metric_count("ghostcache-login-events", "Login Events", 'url.path: "/api/login" or message: "login_response"'), vis_terms_table("ghostcache-auth-failures-by-path", "Auth Failures by Path", "url.path", 'http.response.status_code: 401 or http.response.status_code: 403', size=15), vis_metric_count("ghostcache-session-backend-unavailable", "Session Backend Unavailable Events", 'message: "session_backend_unavailable" or message: "Session backend temporarily unavailable"'), vis_terms_table("ghostcache-auth-events-by-service", "Auth Events by Service", "service.name", auth_q, size=10), dash("ghostcache-auth-session-dashboard", "Ghostcache Auth and Session", [("ghostcache-auth-events-over-time", 0, 0, 18, 8), ("ghostcache-login-events", 18, 0, 6, 4), ("ghostcache-session-backend-unavailable", 18, 4, 6, 4), ("ghostcache-auth-failures-by-path", 0, 8, 12, 10), ("ghostcache-auth-events-by-service", 12, 8, 12, 10)], "Login, auth failure, and session backend signals.")]
 
-    frontend_q = 'service.name: "ghostcache-frontend" and event.dataset: "frontend.browser"'
-    frontend_http_q = 'service.name: "ghostcache-frontend" and event.action: "frontend_http_request_completed"'
-    frontend_error_q = 'service.name: "ghostcache-frontend" and (event.action: "frontend_browser_error" or event.action: "frontend_unhandled_rejection" or log.level: "error")'
-    objects += [vis_line_count("ghostcache-frontend-events-over-time", "Frontend Browser Events Over Time", frontend_q), vis_metric_count("ghostcache-frontend-error-total", "Frontend Browser Error Events", frontend_error_q), vis_terms_table("ghostcache-frontend-events-by-action", "Frontend Events by Action", "event.action", frontend_q, size=12), vis_terms_table("ghostcache-frontend-events-by-level", "Frontend Events by Level", "log.level", frontend_q, size=10), vis_terms_table("ghostcache-frontend-http-paths", "Frontend Fetch Paths", "url.path", frontend_http_q, size=15), vis_terms_table("ghostcache-frontend-http-statuses", "Frontend Fetch Status Codes", "http.response.status_code", frontend_http_q, size=12), vis_terms_table("ghostcache-frontend-web-vitals", "Frontend Web Vitals", "web_vital.name", frontend_q, size=10), vis_terms_table("ghostcache-frontend-error-types", "Frontend Error Types", "error.type", frontend_error_q, size=15), dash("ghostcache-frontend-browser-logs-dashboard", "Ghostcache Frontend Browser Logs", [("ghostcache-frontend-events-over-time", 0, 0, 18, 8), ("ghostcache-frontend-error-total", 18, 0, 6, 8), ("ghostcache-frontend-events-by-action", 0, 8, 8, 10), ("ghostcache-frontend-events-by-level", 8, 8, 8, 10), ("ghostcache-frontend-error-types", 16, 8, 8, 10), ("ghostcache-frontend-http-paths", 0, 18, 8, 10), ("ghostcache-frontend-http-statuses", 8, 18, 8, 10), ("ghostcache-frontend-web-vitals", 16, 18, 8, 10)], "Browser-side frontend logs, fetch events, Web Vitals, console warnings, and JavaScript errors.")]
     redis_q = 'message: "Redis unavailable" or message: "redis" or message: "cache"'
     objects += [vis_line_count("ghostcache-redis-cache-events-over-time", "Redis and Cache Events Over Time", redis_q), vis_terms_table("ghostcache-redis-cache-by-service", "Redis/Cache Events by Service", "service.name", redis_q, size=10), vis_terms_table("ghostcache-cache-top-paths", "Cache-related API Paths", "url.path", 'message: "cache" or message: "cached"', size=15), vis_terms_table("ghostcache-redis-cache-loggers", "Redis/Cache Loggers", "log.logger", redis_q, size=15), dash("ghostcache-redis-cache-dashboard", "Ghostcache Redis and Cache Signals", [("ghostcache-redis-cache-events-over-time", 0, 0, 24, 8), ("ghostcache-redis-cache-by-service", 0, 8, 8, 10), ("ghostcache-cache-top-paths", 8, 8, 8, 10), ("ghostcache-redis-cache-loggers", 16, 8, 8, 10)], "Redis and cache-related events from structured logs.")]
 

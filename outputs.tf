@@ -13,13 +13,8 @@ output "ingest_url" {
   value       = local.ingest_url
 }
 
-output "frontend_telemetry_url" {
-  description = "Public browser telemetry endpoint base URL."
-  value       = local.frontend_telemetry_url
-}
-
 output "otlp_http_endpoint" {
-  description = "Public OTLP HTTP traces endpoint for browser telemetry."
+  description = "Public OTLP HTTP traces endpoint for application telemetry."
   value       = local.otlp_http_endpoint
 }
 

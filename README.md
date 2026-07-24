@@ -6,7 +6,7 @@ AWS.
 ## Architecture
 
 ```text
-Internet log shippers, browser clients, app services, and operators
+Internet log shippers, app services, and operators
                  |
           HTTP 80 or HTTPS 443
                  |
@@ -16,9 +16,9 @@ Internet log shippers, browser clients, app services, and operators
           |                   |
    Nginx proxy :8080    OTLP :4317/:4318 from VPC services
           |                   |
-  UI, /ingest, /browser-telemetry, /otlp, /jaeger
+  UI, /ingest, /otlp, /jaeger
           |                   |
-  Kibana, Grafana, Logstash, frontend telemetry, OTel Collector, Jaeger
+  Kibana, Grafana, Logstash, OTel Collector, Jaeger
           |                   |
        Elasticsearch <--------+
           |
@@ -31,16 +31,13 @@ The deployment includes:
 - one NAT gateway for private-host image pulls and AWS API access;
 - one private Amazon Linux 2023 EC2 instance;
 - Docker Compose running Elasticsearch, Kibana, Logstash, Nginx, Prometheus,
-  Alertmanager, Grafana, Jaeger, OpenTelemetry Collector, and the frontend
-  telemetry collector;
+  Alertmanager, Grafana, Jaeger, and OpenTelemetry Collector;
 - an internet-facing ALB that works over HTTP without external DNS or
   certificates;
 - optional HTTPS using an existing ACM certificate;
 - an AWS WAF policy enforcing separate source networks for Kibana, Grafana,
-  `/ingest`, browser telemetry, and browser OTLP traces;
+  `/ingest`, and OTLP HTTP traces;
 - Basic authentication on `POST /ingest`;
-- CORS-restricted browser telemetry endpoints at `/browser-telemetry` and
-  `/otlp/v1/traces`;
 - private OTLP gRPC and HTTP listener ports for services inside the VPC;
 - Elasticsearch, Kibana, and Grafana authentication;
 - generated credentials stored in AWS Secrets Manager;
@@ -114,9 +111,7 @@ and `hostname`; Terraform will switch the ALB listener and outputs to HTTPS.
 
 If HTTPS is terminated outside this Terraform-managed ALB, for example by
 Cloudflare in front of an HTTP origin, set `hostname` and
-`public_url_scheme = "https"` so `FRONTEND_TELEMETRY_URL` and
-`OTLP_HTTP_ENDPOINT` are exported as browser-safe HTTPS URLs. Without that, an
-HTTPS frontend will block browser telemetry as mixed content.
+`public_url_scheme = "https"` so public ELK URLs such as `OTLP_HTTP_ENDPOINT` are exported as HTTPS URLs.
 
 Terraform can manage the Cloudflare DNS record for you. Set `hostname`,
 `create_cloudflare_record = true`, and `cloudflare_zone_id`; Terraform will
@@ -169,7 +164,6 @@ parameter names are:
 - `/${name_prefix}/${environment}/elk/GRAFANA_URL`
 - `/${name_prefix}/${environment}/elk/GRAFANA_USERNAME`
 - `/${name_prefix}/${environment}/elk/GRAFANA_PASSWORD`
-- `/${name_prefix}/${environment}/elk/FRONTEND_TELEMETRY_URL`
 - `/${name_prefix}/${environment}/elk/OTLP_HTTP_ENDPOINT`
 - `/${name_prefix}/${environment}/elk/OTLP_GRPC_ENDPOINT`
 - `/${name_prefix}/${environment}/elk/JAEGER_URL`
@@ -199,13 +193,8 @@ expects SSM parameters to hold the current Kibana and ingest CIDR allowlists:
 
 ## Application telemetry integration
 
-The stack exports the same telemetry contract that worked locally, but with
-production URLs resolved through the ALB and the ELK host private IP:
+The stack exports the backend telemetry contract through the ALB and the ELK host private IP:
 
-- frontend logs and browser metrics post to `FRONTEND_TELEMETRY_URL`, exposed as
-  `/browser-telemetry` through Nginx;
-- frontend browser traces post to `OTLP_HTTP_ENDPOINT`, exposed as
-  `/otlp/v1/traces` through Nginx and the OTel Collector HTTP receiver;
 - API, avatar processor, image processor, audio transcoder, video transcoder,
   Ghostcache AI Foundation, OpenAI Codex, and the AAC worker traces should use
   `OTLP_GRPC_ENDPOINT` from inside the VPC, or `OTLP_HTTP_ENDPOINT` when the
@@ -213,12 +202,9 @@ production URLs resolved through the ALB and the ELK host private IP:
 - operators can inspect traces in `JAEGER_URL`; Jaeger stores spans in
   Elasticsearch.
 
-The frontend telemetry collector forwards browser log events into Logstash for
-Kibana and exposes browser metrics on `/metrics` for Prometheus. The OTel
-Collector receives OTLP over HTTP and gRPC, stamps the deployment environment,
-and exports traces to Jaeger. Prometheus scrapes the frontend collector, the
-OTel Collector, and the service targets imported from the REDIS SSM metrics
-contract.
+The OTel Collector receives OTLP over HTTP and gRPC, stamps the deployment
+environment, and exports traces to Jaeger. Prometheus scrapes the OTel Collector
+and the service targets imported from the REDIS SSM metrics contract.
 
 When `use_redis_network_from_ssm=true`, the stack auto-discovers these REDIS
 runtime metrics parameters when present:
@@ -314,9 +300,7 @@ relying on the stack for long-term retention.
 ## Security notes
 
 - Keep `kibana_allowed_cidrs` restricted to operator networks.
-- Keep WAF enabled when `frontend_telemetry_allowed_cidrs` is broad; the ALB
-  security group cannot path-filter public browser telemetry from operator UI
-  paths by itself.
+- Keep WAF enabled so the ALB can path-filter operator UI, ingestion, and OTLP traffic.
 - Restrict `ingest_allowed_cidrs` when shipper egress addresses are stable.
 - Authentication remains mandatory even when CIDRs are restricted.
 - Do not expose Elasticsearch port 9200.

@@ -18,7 +18,6 @@ mkdir -p \
   /opt/ghostcache-elk/config \
   /opt/ghostcache-elk/config/prometheus/rules \
   /opt/ghostcache-elk/config/otel-collector \
-  /opt/ghostcache-elk/config/frontend-telemetry \
   /opt/ghostcache-elk/config/grafana/provisioning/dashboards \
   /opt/ghostcache-elk/config/grafana/dashboards \
   /opt/ghostcache-elk/config/kibana \
@@ -73,8 +72,8 @@ if [[ -z "$sync_output" ]]; then
 fi
 
 printf '%s\n' "$sync_output"
-/usr/bin/docker compose up -d --build alertmanager prometheus grafana logstash proxy jaeger otel-collector frontend-telemetry
-/usr/bin/docker compose restart alertmanager prometheus grafana logstash proxy otel-collector frontend-telemetry
+/usr/bin/docker compose up -d --build alertmanager prometheus grafana logstash proxy jaeger otel-collector
+/usr/bin/docker compose restart alertmanager prometheus grafana logstash proxy otel-collector
 /usr/bin/docker compose up -d --force-recreate kibana-dashboards
 SCRIPT
 chmod 0755 /usr/local/bin/ghostcache-elk-provision-dashboards.sh

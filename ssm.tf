@@ -6,7 +6,6 @@ locals {
     KIBANA_USERNAME        = local.default_kibana_user
     GRAFANA_URL            = local.grafana_url
     GRAFANA_USERNAME       = local.default_grafana_user
-    FRONTEND_TELEMETRY_URL = local.frontend_telemetry_url
     OTLP_HTTP_ENDPOINT     = local.otlp_http_endpoint
     OTLP_GRPC_ENDPOINT     = local.otlp_grpc_endpoint
     JAEGER_URL             = local.jaeger_url

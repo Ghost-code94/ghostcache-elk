@@ -90,51 +90,6 @@ groups:
           description: JVM heap usage has been above 90% for 10 minutes.
 
 
-  - name: ghostcache-frontend
-    interval: 30s
-    rules:
-      - record: ghostcache:frontend:page_views:rate5m
-        expr: sum(rate(frontend_page_views_total{job="ghostcache-frontend"}[5m]))
-
-      - record: ghostcache:frontend:http_requests:rate5m
-        expr: sum(rate(frontend_http_requests_total{job="ghostcache-frontend"}[5m]))
-
-      - record: ghostcache:frontend:http_error_ratio5m
-        expr: sum(rate(frontend_http_requests_total{job="ghostcache-frontend",outcome="error"}[5m])) / clamp_min(sum(rate(frontend_http_requests_total{job="ghostcache-frontend"}[5m])), 1)
-
-      - record: ghostcache:frontend:http_latency_seconds:avg5m
-        expr: sum(rate(frontend_http_request_duration_seconds_sum{job="ghostcache-frontend"}[5m])) / clamp_min(sum(rate(frontend_http_request_duration_seconds_count{job="ghostcache-frontend"}[5m])), 0.000001)
-
-      - record: ghostcache:frontend:browser_errors:rate5m
-        expr: sum(rate(frontend_browser_errors_total{job="ghostcache-frontend"}[5m]))
-
-      - alert: GhostcacheFrontendTelemetryDown
-        expr: up{job="ghostcache-frontend"} == 0
-        for: 1m
-        labels:
-          severity: warning
-        annotations:
-          summary: Ghostcache frontend telemetry collector is down
-          description: Prometheus cannot scrape the frontend browser telemetry collector.
-
-      - alert: GhostcacheFrontendHighFetchErrorRatio
-        expr: ghostcache:frontend:http_error_ratio5m > 0.05
-        for: 2m
-        labels:
-          severity: warning
-        annotations:
-          summary: Ghostcache frontend fetch error ratio is high
-          description: More than 5% of browser fetch requests have failed over the last 5 minutes.
-
-      - alert: GhostcacheFrontendBrowserErrors
-        expr: ghostcache:frontend:browser_errors:rate5m > 0.1
-        for: 2m
-        labels:
-          severity: warning
-        annotations:
-          summary: Ghostcache frontend browser errors are elevated
-          description: Browser clients are reporting JavaScript errors or unhandled rejections.
-
   - name: ghostcache-media-services
     interval: 30s
     rules:

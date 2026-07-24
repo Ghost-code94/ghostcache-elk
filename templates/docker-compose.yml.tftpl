@@ -123,40 +123,11 @@ services:
       - "4318:4318"
     networks: [elk]
 
-  frontend-telemetry:
-    build:
-      context: ./config/frontend-telemetry
-    restart: unless-stopped
-    depends_on:
-      logstash:
-        condition: service_started
-    environment:
-      APP_ENV: "${environment}"
-      FRONTEND_SERVICE_NAME: "ghostcache-frontend"
-      FRONTEND_TELEMETRY_PORT: "9103"
-      FRONTEND_TELEMETRY_ALLOWED_ORIGINS: "${frontend_telemetry_allowed_origins_csv}"
-      LOGSTASH_FORWARD_ENABLED: "true"
-      LOGSTASH_INGEST_URL: "http://logstash:8080"
-      LOGSTASH_TIMEOUT_SECONDS: "2"
-    healthcheck:
-      test:
-        - CMD
-        - python
-        - -c
-        - import urllib.request; urllib.request.urlopen("http://localhost:9103/health", timeout=2).read()
-      interval: 20s
-      timeout: 5s
-      retries: 10
-      start_period: 10s
-    networks: [elk]
-
   prometheus:
     image: prom/prometheus:v2.53.1
     restart: unless-stopped
     depends_on:
       alertmanager:
-        condition: service_started
-      frontend-telemetry:
         condition: service_started
       otel-collector:
         condition: service_started
@@ -249,7 +220,6 @@ services:
       - kibana
       - grafana
       - logstash
-      - frontend-telemetry
       - otel-collector
       - jaeger
     ports:
